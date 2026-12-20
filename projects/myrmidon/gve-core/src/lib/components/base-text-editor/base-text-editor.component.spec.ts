@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
+import { By } from '@angular/platform-browser';
 import { of } from 'rxjs';
 import { DialogService } from '@myrmidon/ngx-mat-tools';
 
 import { BaseTextEditorComponent } from './base-text-editor.component';
+import { FeatureSetEditorComponent } from '../feature-set-editor/feature-set-editor.component';
 import { GveBaseTextService } from '../../services/gve-base-text.service';
 import { CharNode, FeatureSetPolicy } from '../../models';
 
@@ -192,5 +194,22 @@ describe('BaseTextEditorComponent', () => {
     await fixture.whenStable();
     expect(c.form.userText().value()).toHaveLength(10001);
     expect(screen.getByText('text too long')).toBeInTheDocument();
+  });
+
+  it('should pass value SVGs and their view settings to the features editor', async () => {
+    const valueSvgs = { 'n:v': '<g/>' };
+    const svgValueSize = { width: 60, height: 20 };
+    const { chars, fixture } = await setup('ab');
+    fixture.componentRef.setInput('featValueSvgs', valueSvgs);
+    fixture.componentRef.setInput('svgValueSize', svgValueSize);
+    fixture.componentRef.setInput('svgValueViewMode', 'stretch');
+    await userEvent.click(chars()[0]);
+    await fixture.whenStable();
+    const editor = fixture.debugElement.query(
+      By.directive(FeatureSetEditorComponent),
+    ).componentInstance as FeatureSetEditorComponent;
+    expect(editor.featValueSvgs()).toBe(valueSvgs);
+    expect(editor.svgValueSize()).toBe(svgValueSize);
+    expect(editor.svgValueViewMode()).toBe('stretch');
   });
 });

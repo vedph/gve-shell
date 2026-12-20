@@ -2,6 +2,7 @@ import { JsonPipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   inject,
   OnInit,
   signal,
@@ -64,7 +65,7 @@ export class SnapshotEditorDemoComponent implements OnInit {
   public readonly sourceTypes = signal<LabeledId[] | undefined>([
     { id: 'hand', label: 'hand' },
   ]);
-  public readonly featureDefs = signal<FeatureDefinitions>({
+  private readonly _baseFeatureDefs: FeatureDefinitions = {
     names: [
       {
         id: 'r_char-offsets',
@@ -340,7 +341,20 @@ export class SnapshotEditorDemoComponent implements OnInit {
       immediate: [{ id: '1', label: '1' }],
       parallel: [{ id: '1', label: '1' }],
     },
-  });
+  };
+  /**
+   * The feature definitions, including the SVG codes of the hints got from
+   * the rendition settings, so that editor and rendition use the same hints.
+   */
+  public readonly featureDefs = computed<FeatureDefinitions>(() => ({
+    ...this._baseFeatureDefs,
+    valueSvgs: Object.fromEntries(
+      Object.entries(this.settings().hints).map(([id, hint]) => [
+        `r_hints:${id}`,
+        hint.svg,
+      ]),
+    ),
+  }));
 
   public readonly options = form(signal({ debug: true }));
 

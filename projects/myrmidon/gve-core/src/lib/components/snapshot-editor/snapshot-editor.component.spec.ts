@@ -11,6 +11,7 @@ import { ComponentFixture } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 
 import { SnapshotEditorComponent } from './snapshot-editor.component';
+import { FeatureSetEditorComponent } from '../feature-set-editor/feature-set-editor.component';
 import { ChainResultViewComponent } from '../chain-result-view/chain-result-view.component';
 import {
   CharChainResult,
@@ -1331,5 +1332,36 @@ describe('SnapshotEditorComponent', () => {
         screen.getByRole('button', { name: 'run' }),
       ).toHaveAttribute('aria-keyshortcuts', 'Alt+Shift+R');
     });
+  });
+
+  it('should pass value SVGs and their view settings to the features editors', async () => {
+    const valueSvgs = { 'n:v': '<g/>' };
+    const svgValueSize = { width: 60, height: 20 };
+    const { c, fixture, showOperations } = await setup({
+      snapshot: SNAPSHOT(),
+      featureDefs: { valueSvgs },
+      svgValueSize,
+      svgValueViewMode: 'stretch',
+    });
+    await showOperations();
+    const check = () => {
+      const editors = fixture.debugElement.queryAll(
+        By.directive(FeatureSetEditorComponent),
+      );
+      expect(editors).toHaveLength(1);
+      const editor = editors[0].componentInstance as FeatureSetEditorComponent;
+      expect(editor.featValueSvgs()).toBe(valueSvgs);
+      expect(editor.svgValueSize()).toBe(svgValueSize);
+      expect(editor.svgValueViewMode()).toBe('stretch');
+    };
+    // single operation
+    c.editOperation(0);
+    await fixture.whenStable();
+    check();
+    c.onOperationCancel();
+    // batch
+    c.operationFeats.set([]);
+    await fixture.whenStable();
+    check();
   });
 });

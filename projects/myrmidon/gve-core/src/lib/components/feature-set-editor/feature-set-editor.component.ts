@@ -40,12 +40,14 @@ import {
   FeatureEditorComponent,
   FeatureMap,
   FeaturePropMap,
+  FeatureValueSvgMap,
 } from '../feature-editor/feature-editor.component';
 import {
   featuresToClipboardText,
   mergePastedFeatures,
   parseClipboardFeatures,
 } from '../../utils/feature-clipboard';
+import { SvgViewMode, SvgViewSize } from '../../utils/svg-data-uri';
 
 /**
  * 🔑 `gve-feature-set-editor`
@@ -68,6 +70,12 @@ import {
  * - ▶️ `multiValuedFeatureIds` (`string[]`): the IDs of the features that are
  * multi-valued. If a feature being edited is in this list, the feature editor
  * will allow adding multiple values to it.
+ * - ▶️ `featValueSvgs` (`FeatureValueSvgMap`): the SVG codes of feature
+ * values, keyed by `name:value`, shown as a preview of the current value.
+ * - ▶️ `svgValueSize` (`SvgViewSize`): the size in pixels of the rectangle
+ * displaying the SVG of a feature value (default 150x50).
+ * - ▶️ `svgValueViewMode` (`SvgViewMode`): `contain` (default) to fit the SVG
+ * keeping its proportions, `stretch` to fill the rectangle.
  * - ▶️ `isVar`: true if the feature is a variant operation feature, which
  * has additional properties like negation, global, and short-lived.
  * - ▶️ `batchMode`: true to enable batch mode, where users edit features
@@ -139,6 +147,27 @@ export class FeatureSetEditorComponent {
    * for specific features without hardcoding that logic in the component.
    */
   public readonly featProps = input<FeaturePropMap | undefined>();
+
+  /**
+   * The SVG codes of feature values. When specified, the editor shows a
+   * preview of the SVG of the current value, if any. The key is the
+   * combination of feature name and value (without its prefix) separated
+   * by a colon, e.g. `r_hints:box`.
+   */
+  public readonly featValueSvgs = input<FeatureValueSvgMap | undefined>();
+
+  /**
+   * The size in pixels of the rectangle displaying the SVG of a feature
+   * value.
+   */
+  public readonly svgValueSize = input<SvgViewSize>({ width: 150, height: 50 });
+
+  /**
+   * How the SVG of a feature value is fitted into its rectangle: `contain`
+   * to get the maximum size possible while keeping its proportions, or
+   * `stretch` to fill the whole rectangle.
+   */
+  public readonly svgValueViewMode = input<SvgViewMode>('contain');
 
   /**
    * The threshold at which the features filter should become visible.

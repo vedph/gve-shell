@@ -64,6 +64,7 @@ import { OperationSourceEditorComponent } from '../operation-source-editor/opera
 import {
   FeatureMap,
   FeaturePropMap,
+  FeatureValueSvgMap,
 } from '../feature-editor/feature-editor.component';
 import { BaseTextRange } from '../base-text-view/base-text-view.component';
 import {
@@ -72,6 +73,7 @@ import {
 } from '../text-peephole/text-peephole.component';
 import { GveBaseTextService } from '../../services/gve-base-text.service';
 import { debounceUntilDestroyed } from '../../utils/debounce-until-destroyed';
+import { SvgViewMode, SvgViewSize } from '../../utils/svg-data-uri';
 
 /**
  * The editable shape behind the operation form.
@@ -203,7 +205,8 @@ function toOperation(v: OperationControls, id: string): CharChainOperation {
 }
 
 /**
- * Definitions for features, including names and values.
+ * Definitions for features, including names, values, properties, and the SVG
+ * codes of values.
  */
 export interface FeatureDefinitions {
   /**
@@ -226,6 +229,13 @@ export interface FeatureDefinitions {
    * for specific features without hardcoding that logic in the component.
    */
   props?: FeaturePropMap;
+  /**
+   * The SVG codes of feature values. When specified, the feature editor shows
+   * a preview of the SVG of the current value, if any. The key is the
+   * combination of feature name and value separated by a colon, e.g.
+   * `r_hints:box`.
+   */
+  valueSvgs?: FeatureValueSvgMap;
 }
 
 /**
@@ -239,7 +249,11 @@ export interface FeatureDefinitions {
  * - ▶️ `sourceIds` (`LabeledId[]`): the list of source IDs, when using a closed list.
  * - ▶️ `sourceTypes` (`LabeledId[]`): the list of source types, when using a closed list.
  * - ▶️ `featureDefs` (`FeatureDefinitions`): definitions for features, including
- * names, values, and properties.
+ * names, values, properties, and the SVG codes of values.
+ * - ▶️ `svgValueSize` (`SvgViewSize`): the size in pixels of the rectangle
+ * displaying the SVG of a feature value (default 150x50).
+ * - ▶️ `svgValueViewMode` (`SvgViewMode`): `contain` (default) to fit the SVG
+ * keeping its proportions, `stretch` to fill the rectangle.
  * - ▶️ `rangePatch` (`BaseTextRange`): when set, the edited operation's text
  * range (at and run) will be patched with the provided one.
  * - ▶️ `precedingText` (`CharNode[]`): the text resulting from running the
@@ -342,7 +356,8 @@ export class ChainOperationEditorComponent {
   public readonly hidePreview = input<boolean | undefined>();
 
   /**
-   * Definitions for features, including names, values, and properties.
+   * Definitions for features, including names, values, properties, and the
+   * SVG codes of values.
    */
   public readonly featureDefs = input<FeatureDefinitions | undefined>();
 
@@ -367,6 +382,19 @@ export class ChainOperationEditorComponent {
   public readonly multiValuedFeatureIds = input<string[] | undefined>([
     'r_hints',
   ]);
+
+  /**
+   * The size in pixels of the rectangle displaying the SVG of a feature
+   * value. Passed down to feature editors.
+   */
+  public readonly svgValueSize = input<SvgViewSize>({ width: 150, height: 50 });
+
+  /**
+   * How the SVG of a feature value is fitted into its rectangle: `contain`
+   * to get the maximum size possible while keeping its proportions, or
+   * `stretch` to fill the whole rectangle. Passed down to feature editors.
+   */
+  public readonly svgValueViewMode = input<SvgViewMode>('contain');
 
   /**
    * The list of source IDs when it's a closed set.

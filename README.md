@@ -12,8 +12,8 @@ This project was generated with [Angular CLI](https://github.com/angular/angular
 
 Local libraries (the `library` projects in `angular.json`) are consumed by the app **only** through the `tsconfig.json` `paths` mapping to their `dist/` output, never through `node_modules`:
 
-- `pnpm run build-libs`: builds all the local libraries in dependency order (derived from their `package.json` files). Pass library names to build them plus all their dependents, e.g. `node scripts/build-libs.mjs @myrmidon/gve-core`; add `--clear-cache` to also remove `.angular/cache`, whose Vite pre-bundle is not invalidated when a library is rebuilt into `dist/`. A library change reaches the app only after rebuilding it (and its dependents).
-- `pnpm run check-libs`: fails if a local library is found in `node_modules` or in the lockfile, is listed among the workspace dependencies, or is not mapped to its `dist/` in `tsconfig.json`. This guard runs automatically before `pnpm start`, `pnpm run build` and `pnpm run build-libs`.
+- `pnpm run build:libs`: builds all the local libraries in dependency order (derived from their `package.json` files). Pass library names to build them plus all their dependents, e.g. `node scripts/build-libs.mjs @myrmidon/gve-core`; add `--clear-cache` to also remove `.angular/cache`, whose Vite pre-bundle is not invalidated when a library is rebuilt into `dist/`. A library change reaches the app only after rebuilding it (and its dependents).
+- `pnpm run check-libs`: fails if a local library is found in `node_modules` or in the lockfile, is listed among the workspace dependencies, or is not mapped to its `dist/` in `tsconfig.json`. This guard runs automatically before `pnpm start`, `pnpm run build` and `pnpm run build:libs`.
 
 If a change does not appear in the app, check what is being served (`ls -la node_modules/@myrmidon/`, `grep -r "someNewString" .angular/cache dist/`), then remove `.angular/cache` and restart `ng serve`.
 
@@ -27,7 +27,7 @@ Tests (Vitest, jsdom, Angular Testing Library) cover the libraries only (the app
 
 🐋 Quick Docker image build:
 
-1. `pnpm run build-lib`.
+1. `pnpm run build:libs`.
 2. update version in `env.js` and `ng build --configuration=production`.
 3. `docker build . -t vedph2020/gve-shell:6.0.0 -t vedph2020/gve-shell:latest` (replace with the current version).
 

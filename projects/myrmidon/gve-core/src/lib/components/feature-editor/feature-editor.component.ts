@@ -11,7 +11,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { toObservable } from '@angular/core/rxjs-interop';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { form, FormField, required, validate } from '@angular/forms/signals';
 
 import { filter, map, pairwise } from 'rxjs';
@@ -35,6 +35,8 @@ import {
 import { SearchableSelectComponent } from '../searchable-select/searchable-select.component';
 import { softMaxLength } from '../../validators/signal-validators';
 import { debounceUntilDestroyed } from '../../utils/debounce-until-destroyed';
+import { SvgViewMode, SvgViewSize } from '../../utils/svg-data-uri';
+import { SvgValueViewComponent } from '../svg-value-view/svg-value-view.component';
 
 /**
  * Features map. This is used for features from closed sets,
@@ -59,6 +61,41 @@ export interface FeaturePropMap {
     isGlobal?: boolean;
     isShortLived?: boolean;
   };
+}
+
+/**
+ * Feature values SVG map. This is used to show a visual counterpart of some
+ * feature values. The key is the combination of the feature name's ID and the
+ * value's ID separated by a colon, e.g. `r_hints:diagonal-stroke-down`, and
+ * the value is the SVG code, either a full `svg` or just a fragment like a `g`
+ * element, which can include placeholders like `{{r_fore-color}}`
+ * (see `svgToDataUri`).
+ */
+export interface FeatureValueSvgMap {
+  [key: string]: string;
+}
+
+/**
+ * The preview of the SVG corresponding to a feature value.
+ */
+export interface FeatureValuePreview {
+  /**
+   * The value ID.
+   */
+  value: string;
+  /**
+   * The value label, or its ID if it has no label.
+   */
+  label: string;
+  /**
+   * The SVG code.
+   */
+  svg: string;
+  /**
+   * True for a value picked from the list of a multi-valued feature, but not
+   * yet added to its composite value.
+   */
+  pending: boolean;
 }
 
 /**
@@ -156,10 +193,22 @@ function toDraft(
  * - ▶️ `multiValuedFeatureIds` (`string[]`): the IDs of the features that are
  * multi-valued. Used to determine if the current feature being edited should
  * display multi-value controls.
+ * - ▶️ `featValueSvgs` (`FeatureValueSvgMap`): the SVG codes of feature
+ * values, keyed by `name:value`, shown as a preview of the current value.
+ * - ▶️ `svgValueSize` (`SvgViewSize`): the size in pixels of the rectangle
+ * displaying the SVG of a feature value (default 150x50).
+ * - ▶️ `svgValueViewMode` (`SvgViewMode`): `contain` (default) to fit the SVG
+ * keeping its proportions, `stretch` to fill the rectangle.
  * - ▶️ `isVar`: true if the feature is a variant operation feature, which
  * has additional properties like negation, global, and short-lived.
  * - 🔥 `featureChange` (`Feature`): emitted when feature has changed.
  * - 🔥 `featureCancel`: emitted when the user cancels the feature editing.
+ *
+ * When the current name and value have an SVG in `featValueSvgs`, its preview
+ * is shown at the end of the feature's controls, however the value was entered.
+ * A multi-valued feature has a preview for each of the values in its composite
+ * value, followed by that of the value picked from the list but not yet added,
+ * which has a dashed border.
  */
 @Component({
   selector: 'gve-feature-editor',
@@ -177,6 +226,7 @@ function toDraft(
     MatOption,
     MatTooltip,
     SearchableSelectComponent,
+    SvgValueViewComponent,
   ],
   templateUrl: './feature-editor.component.html',
   styleUrl: './feature-editor.component.css',
@@ -207,6 +257,27 @@ export class FeatureEditorComponent {
    * for specific features without hardcoding that logic in the component.
    */
   public readonly featProps = input<FeaturePropMap | undefined>();
+
+  /**
+   * The SVG codes of feature values. When specified, the editor shows a
+   * preview of the SVG of the current value, if any. The key is the
+   * combination of feature name and value (without its prefix) separated
+   * by a colon, e.g. `r_hints:box`.
+   */
+  public readonly featValueSvgs = input<FeatureValueSvgMap | undefined>();
+
+  /**
+   * The size in pixels of the rectangle displaying the SVG of a feature
+   * value.
+   */
+  public readonly svgValueSize = input<SvgViewSize>({ width: 150, height: 50 });
+
+  /**
+   * How the SVG of a feature value is fitted into its rectangle: `contain`
+   * to get the maximum size possible while keeping its proportions, or
+   * `stretch` to fill the whole rectangle.
+   */
+  public readonly svgValueViewMode = input<SvgViewMode>('contain');
 
   /**
    * The feature to edit.
@@ -292,6 +363,52 @@ export class FeatureEditorComponent {
     const ids = this.multiValuedFeatureIds();
     const name = this._currentName();
     return !!ids && !!name && ids.includes(name);
+  });
+
+  /**
+   * The name and value(s) being edited, debounced so that previews do not
+   * flicker while typing (e.g. `snake` while typing `snake-left`), nor while
+   * the value is going to be reset after a name change.
+   */
+  private readonly _previewed = toSignal(
+    toObservable(
+      computed(() => ({
+        name: this.form.name().value().trim(),
+        value: this.form.value().value().trim(),
+        // the selector is available only for closed values
+        picked: this.nameIds()?.length
+          ? this.form.selectedValue().value().trim()
+          : '',
+      })),
+    ).pipe(debounceUntilDestroyed(300)),
+  );
+
+  /**
+   * The previews of the SVGs corresponding to the edited value, or to each
+   * of its distinct values when the feature is multi-valued.
+   */
+  public readonly valuePreviews = computed<FeatureValuePreview[]>(() => {
+    const svgs = this.featValueSvgs();
+    const previewed = this._previewed();
+    if (!svgs || !previewed?.name) {
+      return [];
+    }
+    const { name, value, picked } = previewed;
+    const isMulti = !!this.multiValuedFeatureIds()?.includes(name);
+    const values = new Set(isMulti ? value.split(/\s+/) : [value]);
+    const added = values.size;
+    if (isMulti && picked) {
+      values.add(picked);
+    }
+
+    const labels = this.featValues()?.[name];
+    return Array.from(values, (v, i) => ({
+      value: v,
+      label: labels?.find((l) => l.id === v)?.label ?? v,
+      // own properties only: names and values can be any text
+      svg: Object.hasOwn(svgs, `${name}:${v}`) ? svgs[`${name}:${v}`] : '',
+      pending: i >= added,
+    })).filter((p) => p.value && p.svg);
   });
 
   constructor() {

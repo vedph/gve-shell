@@ -82,6 +82,7 @@ import { MatBadge } from '@angular/material/badge';
 import { OperationSourceEditorComponent } from '../operation-source-editor/operation-source-editor.component';
 import { requiredArray } from '../../validators/signal-validators';
 import { getUnknownInputStepIndexes } from '../../utils/step-tags';
+import { SvgViewMode, SvgViewSize } from '../../utils/svg-data-uri';
 import {
   GVE_SHORTCUTS,
   isGveShortcut,
@@ -153,8 +154,10 @@ function countLines(text: CharNode[]): number {
  * - ▶️ `noSave` (`boolean`): true to disable saving.
  * - ▶️ `debug` (`boolean`): true to enable debug mode for view rendition.
  * - ▶️ `noDecoration` (`boolean`): true to not show character decoration according to the trace features in nodes.
- * - ▶️ `featureDefs` (`FeatureDefinitions`): definitions for features, including names and values.
+ * - ▶️ `featureDefs` (`FeatureDefinitions`): definitions for features, including names, values, properties, and the SVG codes of values.
  * - ▶️ `multiValuedFeatureIds` (`string[]`): the IDs of the features that are multi-valued. If a feature being edited is in this list, the feature editor will allow adding multiple values to it. Passed down to feature editors.
+ * - ▶️ `svgValueSize` (`SvgViewSize`): the size in pixels of the rectangle displaying the SVG of a feature value (default 150x50). Passed down to feature editors.
+ * - ▶️ `svgValueViewMode` (`SvgViewMode`): `contain` (default) to fit the SVG of a feature value keeping its proportions, `stretch` to fill the rectangle. Passed down to feature editors.
  * - ▶️ `sourceIds` (`LabeledId[]`): the list of source IDs when it's a closed set. Passed down to the operation source editor, which will show a dropdown to select from these IDs. When not specified, the source ID can be freely typed in the source editor.
  * - ▶️ `sourceTypes` (`LabeledId[]`): the list of source types when it's a closed set. Passed down to the operation source editor, which will show a dropdown to select from these types. When not specified, the source type can be freely typed in the source editor.
  * - ▶️ `renditionSettings` (`GveRenditionSettings`): settings for rendering the snapshot. These are passed to the snapshot rendition component.
@@ -256,7 +259,8 @@ export class SnapshotEditorComponent {
   public readonly noDecoration = input<boolean | undefined>();
 
   /**
-   * Definitions for features, including names and values.
+   * Definitions for features, including names, values, properties, and the
+   * SVG codes of values.
    */
   public readonly featureDefs = input<FeatureDefinitions | undefined>();
 
@@ -268,6 +272,19 @@ export class SnapshotEditorComponent {
   public readonly multiValuedFeatureIds = input<string[] | undefined>([
     'r_hints',
   ]);
+
+  /**
+   * The size in pixels of the rectangle displaying the SVG of a feature
+   * value. Passed down to feature editors.
+   */
+  public readonly svgValueSize = input<SvgViewSize>({ width: 150, height: 50 });
+
+  /**
+   * How the SVG of a feature value is fitted into its rectangle: `contain`
+   * to get the maximum size possible while keeping its proportions, or
+   * `stretch` to fill the whole rectangle. Passed down to feature editors.
+   */
+  public readonly svgValueViewMode = input<SvgViewMode>('contain');
 
   /**
    * The list of source IDs when it's a closed set. Passed down to the operation

@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 
+import { By } from '@angular/platform-browser';
 import { MatSnackBar } from '@angular/material/snack-bar';
 
 import { FeatureSetEditorComponent } from './feature-set-editor.component';
+import { FeatureEditorComponent } from '../feature-editor/feature-editor.component';
 import { Feature, FeatureSetPolicy, OperationFeature } from '../../models';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -493,5 +495,24 @@ describe('FeatureSetEditorComponent', () => {
       'aria-keyshortcuts',
       'Alt+Shift+F',
     );
+  });
+
+  it('should pass value SVGs and their view settings to the feature editor', async () => {
+    const valueSvgs = { 'n:v': '<g/>' };
+    const svgValueSize = { width: 60, height: 20 };
+    const { c, fixture } = await setup({
+      features: [],
+      featValueSvgs: valueSvgs,
+      svgValueSize,
+      svgValueViewMode: 'stretch',
+    });
+    c.addFeature();
+    await fixture.whenStable();
+    const editor = fixture.debugElement.query(
+      By.directive(FeatureEditorComponent),
+    ).componentInstance as FeatureEditorComponent;
+    expect(editor.featValueSvgs()).toBe(valueSvgs);
+    expect(editor.svgValueSize()).toBe(svgValueSize);
+    expect(editor.svgValueViewMode()).toBe('stretch');
   });
 });

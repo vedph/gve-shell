@@ -21,6 +21,8 @@ import {
   Snapshot,
 } from '@myrmidon/gve-core';
 
+import { MOCK_HINT_SVGS, MOCK_HINT_VALUES } from '../../data/mock-hints';
+
 @Component({
   selector: 'app-chain-operation-editor-demo',
   imports: [
@@ -53,6 +55,10 @@ export class ChainOperationEditorDemoComponent {
         id: 'sz',
         label: 'size',
       },
+      {
+        id: 'r_hints',
+        label: 'hints',
+      },
     ],
     values: {
       clr: [
@@ -69,7 +75,9 @@ export class ChainOperationEditorDemoComponent {
           label: 'blue',
         },
       ],
+      r_hints: MOCK_HINT_VALUES,
     },
+    valueSvgs: MOCK_HINT_SVGS,
   };
 
   public readonly operation = signal<CharChainOperation>({

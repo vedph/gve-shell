@@ -1,5 +1,9 @@
 # History
 
+- 2026-12-20:
+  - 🆕 `FeatureEditorComponent` shows a preview of the SVG corresponding to the current value (or to each value of a multi-valued feature), if any. The SVG codes are in the new `featValueSvgs` input (`FeatureValueSvgMap`, keyed by `name:value`), and their view is set by the new `svgValueSize` and `svgValueViewMode` inputs. These are also inputs of `FeatureSetEditorComponent` and `BaseTextEditorComponent`; in `ChainOperationEditorComponent` and `SnapshotEditorComponent` the SVG codes are in the new `valueSvgs` property of `FeatureDefinitions`. All the additions are optional.
+  - 🆕 `SvgValueViewComponent`, `svgToDataUri`.
+  - updated Angular and packages.
 - 2026-11-17: improvements (each covered by tests):
   - `SnapshotEditorComponent`:
     - with auto-run, saving an edited operation (or leaving a previewed one) now runs *all* the operations, selecting the edited one in the result view, rather than running only up to it: the result view and the rendition get the whole chain. `runTo` has a new optional `stepIndex` parameter for the step to select.

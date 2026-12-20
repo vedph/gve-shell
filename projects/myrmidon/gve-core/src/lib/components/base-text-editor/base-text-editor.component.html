@@ -54,6 +54,9 @@
     <gve-feature-set-editor
       [features]="selectedChar()!.features?.['v0'] ?? []"
       [multiValuedFeatureIds]="multiValuedFeatureIds()"
+      [featValueSvgs]="featValueSvgs()"
+      [svgValueSize]="svgValueSize()"
+      [svgValueViewMode]="svgValueViewMode()"
       (featuresChange)="onFeaturesChange($event)"
     />
   </fieldset>

@@ -22,10 +22,12 @@ import {
   BaseTextViewComponent,
   BaseTextRange,
 } from '../base-text-view/base-text-view.component';
+import { FeatureValueSvgMap } from '../feature-editor/feature-editor.component';
 import { FeatureSetEditorComponent } from '../feature-set-editor/feature-set-editor.component';
 import { CharNode, Feature } from '../../models';
 import { GveBaseTextService } from '../../services/gve-base-text.service';
 import { softMaxLength } from '../../validators/signal-validators';
+import { SvgViewMode, SvgViewSize } from '../../utils/svg-data-uri';
 
 /**
  * The editable shape behind the base text form.
@@ -89,6 +91,28 @@ export class BaseTextEditorComponent {
   public readonly multiValuedFeatureIds = input<string[] | undefined>([
     'r_hints',
   ]);
+
+  /**
+   * The SVG codes of feature values. When specified, the editor shows a
+   * preview of the SVG of the current value, if any. The key is the
+   * combination of feature name and value (without its prefix) separated
+   * by a colon, e.g. `r_hints:box`.
+   * Passed down to feature editors.
+   */
+  public readonly featValueSvgs = input<FeatureValueSvgMap | undefined>();
+
+  /**
+   * The size in pixels of the rectangle displaying the SVG of a feature
+   * value. Passed down to feature editors.
+   */
+  public readonly svgValueSize = input<SvgViewSize>({ width: 150, height: 50 });
+
+  /**
+   * How the SVG of a feature value is fitted into its rectangle: `contain`
+   * to get the maximum size possible while keeping its proportions, or
+   * `stretch` to fill the whole rectangle. Passed down to feature editors.
+   */
+  public readonly svgValueViewMode = input<SvgViewMode>('contain');
 
   /**
    * Emitted for the edited text as an array of `CharNode`'s whenever it changes.

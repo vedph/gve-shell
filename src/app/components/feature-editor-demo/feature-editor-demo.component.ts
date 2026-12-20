@@ -5,7 +5,7 @@ import {
   signal,
 } from '@angular/core';
 import { JsonPipe } from '@angular/common';
-import { form, FormField } from '@angular/forms/signals';
+import { form, FormField, min } from '@angular/forms/signals';
 
 import {
   MatCard,
@@ -14,13 +14,19 @@ import {
   MatCardTitle,
 } from '@angular/material/card';
 import { MatCheckbox } from '@angular/material/checkbox';
-
-import { Feature, LabeledId } from '@myrmidon/gve-core';
+import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatInput } from '@angular/material/input';
 
 import {
+  Feature,
   FeatureEditorComponent,
   FeatureMap,
+  FeatureValueSvgMap,
+  LabeledId,
+  SvgViewSize,
 } from '@myrmidon/gve-core';
+
+import { MOCK_HINT_SVGS, MOCK_HINT_VALUES } from '../../data/mock-hints';
 
 @Component({
   selector: 'app-feature-editor-demo',
@@ -31,6 +37,9 @@ import {
     MatCardHeader,
     MatCardTitle,
     MatCheckbox,
+    MatFormField,
+    MatLabel,
+    MatInput,
     FormField,
     FeatureEditorComponent,
   ],
@@ -40,7 +49,18 @@ import {
 })
 export class FeatureEditorDemoComponent {
   public readonly presets = form(
-    signal({ hasFeatNames: false, hasFeatValues: false }),
+    signal({
+      hasFeatNames: true,
+      hasFeatValues: true,
+      hasSvgs: true,
+      stretch: false,
+      svgWidth: 150 as number | null,
+      svgHeight: 50 as number | null,
+    }),
+    (path) => {
+      min(path.svgWidth, 10);
+      min(path.svgHeight, 10);
+    },
   );
 
   public readonly featNames = computed<LabeledId[] | undefined>(() =>
@@ -53,6 +73,10 @@ export class FeatureEditorDemoComponent {
           {
             id: 'sz',
             label: 'size',
+          },
+          {
+            id: 'r_hints',
+            label: 'hints',
           },
         ]
       : undefined,
@@ -74,12 +98,20 @@ export class FeatureEditorDemoComponent {
               label: 'blue',
             },
           ],
+          r_hints: MOCK_HINT_VALUES,
         }
       : undefined,
   );
+  public readonly featValueSvgs = computed<FeatureValueSvgMap | undefined>(
+    () => (this.presets.hasSvgs().value() ? MOCK_HINT_SVGS : undefined),
+  );
+  public readonly svgValueSize = computed<SvgViewSize>(() => ({
+    width: this.presets.svgWidth().value() || 150,
+    height: this.presets.svgHeight().value() || 50,
+  }));
   public readonly feature = signal<Feature | undefined>({
-    name: 'color',
-    value: 'red',
+    name: 'r_hints',
+    value: 'hamburger',
     setPolicy: 0,
   });
 

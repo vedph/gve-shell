@@ -421,4 +421,149 @@ describe('FeatureEditorComponent', () => {
       expect(c.isMultiValued()).toBe(false);
     });
   });
+
+  describe('value SVG previews', () => {
+    const SVGS = {
+      'r_hints:h1': '<g id="1"/>',
+      'r_hints:h2': '<g id="2"/>',
+      'color:red': '<g id="red"/>',
+      'n:v': '<g id="v"/>',
+      'n:v w': '<g id="vw"/>',
+    };
+    const previews = () =>
+      screen.queryAllByRole('img').map((i) => i.getAttribute('alt'));
+    const settle = async (fixture: { whenStable(): Promise<unknown> }) => {
+      await wait(DEBOUNCE);
+      await fixture.whenStable();
+    };
+
+    it('should show no preview without SVGs', async () => {
+      const { c, fixture } = await setup({
+        feature: { name: 'n', value: 'v', setPolicy: 0 },
+      });
+      await settle(fixture);
+      expect(c.valuePreviews()).toEqual([]);
+      expect(previews()).toEqual([]);
+    });
+
+    it('should preview the value of a loaded feature', async () => {
+      const { fixture } = await setup({
+        featNames: NAMES,
+        featValues: VALUES,
+        featValueSvgs: SVGS,
+        // the prefix is not part of the key
+        feature: { name: 'color', value: '@2:red', setPolicy: 0 },
+      });
+      await settle(fixture);
+      expect(previews()).toEqual(['Red']);
+    });
+
+    it('should preview SVGs set after the feature', async () => {
+      const { fixture } = await setup({
+        feature: { name: 'n', value: 'v', setPolicy: 0 },
+      });
+      await settle(fixture);
+      fixture.componentRef.setInput('featValueSvgs', SVGS);
+      await fixture.whenStable();
+      expect(previews()).toEqual(['v']);
+    });
+
+    it('should preview a typed value after debounce', async () => {
+      const user = userEvent.setup();
+      const { fixture } = await setup({ featValueSvgs: SVGS });
+      const [name, value] = screen.getAllByRole('textbox');
+      await user.type(name, 'n');
+      await user.type(value, 'v');
+      await fixture.whenStable();
+      expect(previews()).toEqual([]);
+      await settle(fixture);
+      expect(previews()).toEqual(['v']);
+      // a single value can contain spaces
+      await user.type(value, ' w');
+      await settle(fixture);
+      expect(previews()).toEqual(['v w']);
+      await user.type(value, 'x');
+      await settle(fixture);
+      expect(previews()).toEqual([]);
+    });
+
+    it('should preview a value picked from a list, until the name changes', async () => {
+      const user = userEvent.setup();
+      const { c, fixture } = await setup({
+        featNames: NAMES,
+        featValues: VALUES,
+        featValueSvgs: SVGS,
+        feature: { name: 'color', value: 'blue', setPolicy: 0 },
+      });
+      await settle(fixture);
+      expect(previews()).toEqual([]);
+      await user.click(screen.getByRole('combobox', { name: 'value' }));
+      await user.click(await screen.findByRole('option', { name: 'Red' }));
+      await settle(fixture);
+      expect(previews()).toEqual(['Red']);
+      c.form.name().value.set('note');
+      // name debounce, then preview debounce
+      await wait(DEBOUNCE);
+      await settle(fixture);
+      expect(previews()).toEqual([]);
+    });
+
+    it('should preview each composite value and the picked one', async () => {
+      const user = userEvent.setup();
+      const { fixture, saved } = await setup({
+        featNames: NAMES,
+        featValues: VALUES,
+        featValueSvgs: SVGS,
+        feature: { name: 'r_hints', value: 'h1 unknown h1', setPolicy: 0 },
+      });
+      await settle(fixture);
+      expect(previews()).toEqual(['Hint 1']);
+      await user.click(screen.getByRole('combobox', { name: 'select value' }));
+      await user.click(await screen.findByRole('option', { name: 'Hint 2' }));
+      await settle(fixture);
+      expect(previews()).toEqual(['Hint 1', 'Hint 2 (not added yet)']);
+      await user.click(
+        screen.getByRole('button', { name: 'Add selected value' }),
+      );
+      await settle(fixture);
+      expect(previews()).toEqual(['Hint 1', 'Hint 2']);
+      // typing in the composite value
+      const composite = screen.getByRole('textbox', {
+        name: 'composite value',
+      });
+      await user.clear(composite);
+      await user.type(composite, 'h2');
+      await settle(fixture);
+      expect(previews()).toEqual(['Hint 2']);
+      // previewing never saves
+      expect(saved).toEqual([]);
+    });
+
+    it('should not take inherited properties or malformed SVGs as previews', async () => {
+      const { fixture } = await setup({
+        multiValuedFeatureIds: ['n'],
+        featValueSvgs: Object.create({ 'n:v': '<g/>' }, {
+          'n:bad': { value: '<g>', enumerable: true },
+        }),
+        feature: { name: 'n', value: 'v bad', setPolicy: 0 },
+      });
+      await settle(fixture);
+      expect(previews()).toEqual([]);
+    });
+
+    it('should apply size and view mode', async () => {
+      const { fixture } = await setup({
+        featValueSvgs: SVGS,
+        svgValueSize: { width: 90, height: 45 },
+        svgValueViewMode: 'stretch',
+        feature: { name: 'n', value: 'v', setPolicy: 0 },
+      });
+      await settle(fixture);
+      const img = screen.getByRole('img', { name: 'v' });
+      expect(img).toHaveStyle({ width: '90px', height: '45px' });
+      expect(decodeURIComponent(img.getAttribute('src')!)).toContain(
+        'preserveAspectRatio="none"',
+      );
+    });
+  });
 });

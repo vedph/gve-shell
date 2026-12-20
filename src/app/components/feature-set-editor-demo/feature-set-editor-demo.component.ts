@@ -1,5 +1,10 @@
 import { JsonPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  signal,
+} from '@angular/core';
 import { form, FormField, min } from '@angular/forms/signals';
 
 import {
@@ -8,11 +13,20 @@ import {
   MatCardHeader,
   MatCardTitle,
 } from '@angular/material/card';
+import { MatCheckbox } from '@angular/material/checkbox';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 
-import { Feature, LabeledId } from '@myrmidon/gve-core';
-import { FeatureMap, FeatureSetEditorComponent } from '@myrmidon/gve-core';
+import {
+  Feature,
+  FeatureMap,
+  FeatureSetEditorComponent,
+  FeatureValueSvgMap,
+  LabeledId,
+  SvgViewSize,
+} from '@myrmidon/gve-core';
+
+import { MOCK_HINT_SVGS, MOCK_HINT_VALUES } from '../../data/mock-hints';
 
 @Component({
   selector: 'app-feature-set-editor-demo',
@@ -22,6 +36,7 @@ import { FeatureMap, FeatureSetEditorComponent } from '@myrmidon/gve-core';
     MatCardContent,
     MatCardHeader,
     MatCardTitle,
+    MatCheckbox,
     MatFormField,
     MatLabel,
     MatInput,
@@ -34,8 +49,18 @@ import { FeatureMap, FeatureSetEditorComponent } from '@myrmidon/gve-core';
 })
 export class FeatureSetEditorDemoComponent {
   public readonly presets = form(
-    signal({ filterThreshold: 5 as number | null }),
-    (path) => min(path.filterThreshold, -1),
+    signal({
+      filterThreshold: 5 as number | null,
+      hasSvgs: true,
+      stretch: false,
+      svgWidth: 150 as number | null,
+      svgHeight: 50 as number | null,
+    }),
+    (path) => {
+      min(path.filterThreshold, -1);
+      min(path.svgWidth, 10);
+      min(path.svgHeight, 10);
+    },
   );
 
   public readonly featNames = signal<LabeledId[] | undefined>([
@@ -50,6 +75,10 @@ export class FeatureSetEditorDemoComponent {
     {
       id: 'sz',
       label: 'size',
+    },
+    {
+      id: 'r_hints',
+      label: 'hints',
     },
   ]);
   public readonly featValues = signal<FeatureMap | undefined>({
@@ -85,15 +114,31 @@ export class FeatureSetEditorDemoComponent {
         label: 'yellow',
       },
     ],
+    r_hints: MOCK_HINT_VALUES,
   });
+  public readonly featValueSvgs = computed<FeatureValueSvgMap | undefined>(
+    () => (this.presets.hasSvgs().value() ? MOCK_HINT_SVGS : undefined),
+  );
+  public readonly svgValueSize = computed<SvgViewSize>(() => ({
+    width: this.presets.svgWidth().value() || 150,
+    height: this.presets.svgHeight().value() || 50,
+  }));
   public readonly features = signal<Feature[]>([
     {
       name: 'clr',
       value: 'red',
       setPolicy: 0,
     },
+    {
+      name: 'r_hints',
+      value: 'box snake',
+      setPolicy: 0,
+    },
   ]);
-  public readonly multiValuedFeatureIds = signal<string[]>(['clrs']);
+  public readonly multiValuedFeatureIds = signal<string[]>([
+    'clrs',
+    'r_hints',
+  ]);
 
   public onFeaturesChange(features: Feature[]): void {
     this.features.set(features);

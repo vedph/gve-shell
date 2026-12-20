@@ -728,4 +728,21 @@ describe('ChainOperationEditorComponent', () => {
       expect(ordinal).toHaveBeenCalledWith(3);
     });
   });
+
+  it('should pass value SVGs and their view settings to the features editor', async () => {
+    const valueSvgs = { 'n:v': '<g/>' };
+    const svgValueSize = { width: 60, height: 20 };
+    const { fixture } = await setup({
+      operation: op(),
+      featureDefs: { valueSvgs },
+      svgValueSize,
+      svgValueViewMode: 'stretch',
+    });
+    const editor = fixture.debugElement.query(
+      By.directive(FeatureSetEditorComponent),
+    ).componentInstance as FeatureSetEditorComponent;
+    expect(editor.featValueSvgs()).toBe(valueSvgs);
+    expect(editor.svgValueSize()).toBe(svgValueSize);
+    expect(editor.svgValueViewMode()).toBe('stretch');
+  });
 });

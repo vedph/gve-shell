@@ -1,6 +1,9 @@
 {
   "name": "@myrmidon/gve-core",
-  "version": "8.0.1",
+  "version": "8.1.0",
+  "exports": {
+    ".": "./src/public-api.ts"
+  },
   "description": "Cadmus - GVE Angular frontend core components.",
   "keywords": [
     "GVE"
@@ -22,9 +25,6 @@
     "@myrmidon/gve-snapshot-rendition": "^2.0.11",
     "gsap": "^3.15.0",
     "nanoid": "^6.0.2"
-  },
-  "dependencies": {
-    "tslib": "^2.3.0"
   },
   "sideEffects": false
 }

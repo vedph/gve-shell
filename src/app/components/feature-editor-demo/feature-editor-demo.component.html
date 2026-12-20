@@ -7,11 +7,24 @@
       <legend>presets</legend>
       <mat-checkbox [formField]="presets.hasFeatNames">feature names</mat-checkbox>
       <mat-checkbox [formField]="presets.hasFeatValues">feature values</mat-checkbox>
+      <mat-checkbox [formField]="presets.hasSvgs">value SVGs</mat-checkbox>
+      <mat-checkbox [formField]="presets.stretch">stretch SVG</mat-checkbox>
+      <mat-form-field class="nr">
+        <mat-label>SVG width</mat-label>
+        <input matInput type="number" [formField]="presets.svgWidth" />
+      </mat-form-field>
+      <mat-form-field class="nr">
+        <mat-label>SVG height</mat-label>
+        <input matInput type="number" [formField]="presets.svgHeight" />
+      </mat-form-field>
     </fieldset>
     <hr />
     <gve-feature-editor
       [featNames]="featNames()"
       [featValues]="featValues()"
+      [featValueSvgs]="featValueSvgs()"
+      [svgValueSize]="svgValueSize()"
+      [svgValueViewMode]="presets.stretch().value() ? 'stretch' : 'contain'"
       [feature]="feature()"
       (featureChange)="onFeatureChange($event)"
     />

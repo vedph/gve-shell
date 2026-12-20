@@ -162,6 +162,17 @@
         ><mat-icon class="mat-primary">public</mat-icon> global</mat-checkbox
       >
     }
+
+    <!-- SVG previews of the current value(s) -->
+    @for (p of valuePreviews(); track p.value) {
+      <gve-svg-value-view
+        [svg]="p.svg"
+        [label]="p.label"
+        [pending]="p.pending"
+        [size]="svgValueSize()"
+        [viewMode]="svgValueViewMode()"
+      />
+    }
   </div>
 
   <!-- buttons -->

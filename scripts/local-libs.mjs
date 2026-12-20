@@ -30,12 +30,18 @@ export function getLocalLibs() {
     .filter(([, p]) => p.projectType === 'library')
     .map(([project, p]) => {
       const pkg = readJson(join(workspaceRoot, p.root, 'package.json'));
-      const ngPackage = readJson(join(workspaceRoot, p.root, 'ng-package.json'));
+      // the output path is in the options of the @angular/build:library builder
+      const outputPath = p.architect?.build?.options?.outputPath;
+      if (!outputPath) {
+        throw new Error(
+          `Missing build outputPath for library ${project} in angular.json`,
+        );
+      }
       return {
         project,
         name: pkg.name,
         root: p.root,
-        dest: resolve(workspaceRoot, p.root, ngPackage.dest),
+        dest: resolve(workspaceRoot, outputPath),
         deps: Object.keys({
           ...pkg.dependencies,
           ...pkg.peerDependencies,

@@ -81,5 +81,5 @@ The backend for this frontend can be found in folder `/Projects/Gve/Gve`; in it,
 
 ## Build
 
-- build library: `pnpm run build-lib`
+- build library: `pnpm run build:libs`
 - build app: `ng build`

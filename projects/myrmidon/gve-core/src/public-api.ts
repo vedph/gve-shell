@@ -17,6 +17,7 @@ export * from './lib/components/searchable-select/searchable-select.component';
 export * from './lib/components/snapshot-editor/snapshot-editor.component';
 export * from './lib/components/snapshot-text-editor/snapshot-text-editor.component';
 export * from './lib/components/steps-map/steps-map.component';
+export * from './lib/components/svg-value-view/svg-value-view.component';
 export * from './lib/components/text-peephole/text-peephole.component';
 
 export * from './lib/services/gve-api.service';
@@ -27,3 +28,4 @@ export * from './lib/services/settings.service';
 export * from './lib/utils/feature-clipboard';
 export * from './lib/utils/keyboard-shortcuts';
 export * from './lib/utils/step-tags';
+export * from './lib/utils/svg-data-uri';
