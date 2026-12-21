@@ -195,11 +195,13 @@ The top-level editor. Its layout has:
 - a **toolbar**, at the right of the editor tabs: maximize (or restore), close, and save. While operations run, a thin progress bar runs along the top edge.
 - two panes, separated by a [splitter](#splittercomponent) which resizes them (its size is saved in the browser's local storage):
   - the **editors**, each in its own tab. They are alternative ways of editing the same snapshot, so users can freely switch between them without losing data:
-    - **simple** ([SimpleEditorComponent](#simpleeditorcomponent)): edits all the operations at once as text, beside the text of any of their versions (being developed: its operations pane is not yet available).
+    - **simple** ([SimpleEditorComponent](#simpleeditorcomponent)): edits all the operations at once as text, beside the text of any of their versions.
     - **advanced**: edits the operations one by one in a form (see below).
   - the **rendition** of the snapshot (`gve-snapshot-rendition`), shared by the editors: whatever editor runs the operations, the rendition shows their result. It is never recreated when switching editors.
 
 The editors share their data via a [SnapshotEditorStore](#services), provided by this component: so each snapshot editor has its own store.
+
+The simple editor saves its operations into the store whenever they are valid (with _auto-run_ on, they are also run). When its text has errors, its operations are those of its last valid text: so, leaving the simple editor (switching tab), or saving, with errors in its text asks users whether to discard its changes since its last valid text, or to stay to fix them.
 
 When **maximized**, the editor fills the whole browser window. It is shown in the browser's top layer (as a manual popover), so that it covers the page whatever its stacking contexts (e.g. a sticky page header with a higher `z-index`); dialogs, menus and tooltips still appear above it, as they are opened later in the top layer too. Where popovers are not supported, it just gets a fixed position.
 
@@ -208,7 +210,7 @@ The **advanced** editor has two tabs:
 - **text**: the base text, shown by a [base text view](#basetextviewcomponent) (any selection there sets the range used for new operations), and edited in a dialog (`SnapshotTextEditorComponent`), which removes all the operations.
 - **operations**: the list of operations, with buttons to edit, delete, run up to, duplicate, and move each; batch adding (`BatchOperationEditorComponent`); copying them as DSL or JSON. Editing an operation opens a `ChainOperationEditorComponent`. Running the operations calls the backend, showing the result in a `ChainResultViewComponent` and in the snapshot rendition. With _auto-run_ on, edits are previewed as they happen. Ranges picked in the result view can be applied to the edited operation.
 
-Keyboard shortcuts (`GVE_SHORTCUTS`; ignored while a dialog is open): `Alt+Shift+N` adds an operation (only in the advanced editor, unless an operation is being edited), `Alt+Shift+R` runs all the operations.
+Keyboard shortcuts (`GVE_SHORTCUTS`; ignored while a dialog is open): `Alt+Shift+N` adds an operation (only in the advanced editor, unless an operation is being edited), `Alt+Shift+R` runs all the operations (in the simple editor, only when its text has no errors).
 
 ### SnapshotTextEditorComponent
 
@@ -311,20 +313,28 @@ The current step is picked by staged version, by tag, or from a [steps map](#ste
   - `parseDebounce` (`number`, default 300): the time (ms) to wait after typing before converting the DSL text.
 - 🔥 output:
   - `baseTextSet` (`string`): the user set a new base text, which must replace the current one, removing all the operations.
-  - `runRequest`: the user asked to run the operations.
+  - `runRequest`: the user asked to run the operations. Any pending edit is emitted before (via `operationsChange`); while the DSL text has errors, the request is refused, telling users to fix them.
+  - `operationsChange` (`CharChainOperation[]`): the DSL text was converted into valid operations, different from those of the store, which must replace them.
 
 The simple editor of the [snapshot editor](#snapshoteditorcomponent), in its _simple_ tab. It works on the snapshot editor's `SnapshotEditorStore` (which must be provided by an ancestor), and has two panes separated by a [splitter](#splittercomponent), side by side, or stacked when the editor is narrower than 720px:
 
 - the **text** pane ([SimpleTextPaneComponent](#simpletextpanecomponent)), showing any of the versions of the text.
 - the **operations** pane ([SimpleOperationsPaneComponent](#simpleoperationspanecomponent)), where all the operations are written in the [simple editor DSL](#simple-editor-dsl).
 
-The DSL text is generated from the operations of the store (whenever they change), and converted back into operations when the user stops typing (see [Conversion](#conversion)). The conversion provides the diagnostics shown in the operations pane, and the versions of the text shown in the text pane, computed in the browser by a `TextVersionSimulator`: so they always follow the DSL text, without running the operations in the backend.
+The DSL text is generated from the operations of the store, and converted back into operations when the user stops typing (see [Conversion](#conversion)). The conversion provides the diagnostics shown in the operations pane, and the versions of the text shown in the text pane, computed in the browser by a `TextVersionSimulator`: so they always follow the DSL text, without running the operations in the backend.
 
 When the caret rests on the lines of an operation, the text pane shows the input version of that operation, highlighting the text it refers to (its target, and the destination of a move or swap). Users can still pick another version: highlights are shown only in the operation's input version.
 
 Completions of references suggest the words of the input text of the operation being written: when it cannot be converted yet (e.g. while typing it), this is its explicit input version (`(vN)`), if any, else the output of the operation before it.
 
-🚧 The operations edited here are not yet saved into the store: until then, running the operations runs those of the store.
+Whenever the edited text converts into **valid operations** different from those of the store, they are emitted (`operationsChange`), and the snapshot editor puts them into the store. The text is regenerated from the store only when its operations are changed by others (e.g. by the advanced editor, or a new snapshot): not when they are those emitted by this editor, so that the text stays as the user wrote it, with its comments and layout. While the text has errors, nothing is emitted: the store keeps the operations of the last valid text.
+
+The edited operations keep the **IDs** of the operations they come from, and what the DSL cannot express (see [Conversion](#conversion)): the head line of each operation is tagged with its ID in the operations pane (see its _line tags_), and the tags follow the lines while editing. So, inserting or removing lines (or operations) before an operation does not change its ID; new operations get new IDs.
+
+Two methods let the snapshot editor use the edited operations at any time:
+
+- `flush()`: convert any pending edit at once (rather than waiting for the debounce), emitting its operations when valid; it returns true when the text is valid, so that the operations of the store correspond to it.
+- `discard()`: discard the edits, regenerating the text from the operations of the store, i.e. those of the last valid text.
 
 Changes affecting the state of the snapshot editor (a new base text, a run) are emitted rather than applied, so that the snapshot editor keeps all its state consistent.
 
@@ -337,6 +347,7 @@ Changes affecting the state of the snapshot editor (a new base text, a run) are 
   - `diagnostics` (`DslDiagnostic[]`): the diagnostics to show as markers.
   - `theme` (`SimpleOperationsTheme`: `auto`, `light`, `dark`; default `auto`): `auto` follows the CSS `color-scheme` of the page (as set by M3 themes for dark mode), or else the system preference. Monaco themes are global, so all the editors in a page share the same theme.
   - `caretDebounce` (`number`, default 250): the time (ms) the caret must rest on a line before notifying it.
+  - `lineTags` (`DslLineTag[]`: `line` and `id`): the tags of lines, replacing all the current ones whenever set (see below).
 - 🔁 model:
   - `text` (`string`): the DSL text.
 - 🔥 output:
@@ -351,6 +362,8 @@ A Monaco code editor for the [simple editor DSL](#simple-editor-dsl), with:
 - a **status bar** with the caret position; the counts of errors and warnings (click to go to the next problem); and the tokens which can follow the caret: click one to insert it (placeholders like `N` just tell what to type).
 
 Monaco is loaded by `@jean-merelis/ngx-monaco-editor`, from `/vs` unless the app provides its own loader (see [Requirements](#requirements)). The pane registers the DSL in Monaco once (`registerGveDsl`), and gives each editor its own context (`setDslModelContext`). `getEditor()` and `getMonaco()` give access to the editor once ready; `goTo(line, column)` moves the caret.
+
+**Line tags** attach IDs to lines (e.g. the IDs of the operations written there), and follow their lines while the text is edited, as Monaco decorations do: a tag moves with its line when lines are inserted or removed before it, and is dropped when its line is removed. The `lineTags` input sets them for the text being set; `addLineTags(tags)` adds tags to the current text; `getLineTags()` gets the current tags sorted by line (undefined until the editor is ready).
 
 ### SimpleTextPaneComponent
 
@@ -710,7 +723,7 @@ Operations failing in the simulation are reported as errors, as they would make 
   - `draft` (`SnapshotDraft`: `baseText` as nodes, and `operations`), bound to a snapshot source with `bindSnapshot(source)`, which rebuilds it whenever the source changes; and its `form`, invalid without base text.
   - `setBaseText(text)`, `setOperations(operations)`: set the draft parts, marking them as changed; `getSnapshot()` gets a copy of the draft as a snapshot.
   - `result` (the `CharChainResult` of the last run) and `busy`.
-  - `run(text, operations, beforeResult?)`: run operations via the API. A new run cancels the one in progress, so that the latest data always win; non-fatal errors and unknown input versions are reported in a snackbar. `cancelRun()` cancels it; `clearResult()` also clears the result.
+  - `run(text, operations, beforeResult?)`: run operations via the API. A new run cancels the one in progress, so that the latest data always win; non-fatal errors and unknown input versions are reported in a snackbar. Otherwise, the versions of the result are compared with those simulated in the browser (`compareSimulation`), which the simple editor relies on to resolve its text references: any difference is reported in a snackbar (and logged), as it means a bug in either. `cancelRun()` cancels it; `clearResult()` also clears the result.
   - `snapshotToDraft(snapshot)` is the function building a draft from a snapshot.
 - `TextRefService`: converts between text references (`TextRef`: a text found by searching it, as in the [simple editor DSL](#references)) and spans of text (`TextSpan`: `index` and `length`). Its methods are pure, so it can also be used via `new TextRefService()`:
   - `resolve(text, ref)`: the `TextRefResolution`, with the `span` (and the `container` span, if any), or an `error`; plus a `warning` for an ambiguous reference resolved to its first match.
@@ -723,6 +736,7 @@ Operations failing in the simulation are reported as errors, as they would make 
 ## Utilities
 
 - `GVE_SHORTCUTS`, `isGveShortcut(event, shortcut)`: the keyboard shortcuts of the editors (Alt+Shift+letter, matched by physical key).
+- `compareSimulation(baseText, operations, versionNodeIds)`: the differences (`SimulationMismatch`: `tag`, with the `simulated` and `actual` node IDs, undefined for a missing version) between the versions produced by the backend and those simulated by a `TextVersionSimulator`; empty when they match.
 - `BASE_TEXT_TAG` (`v0`), `getUnknownInputStepIndexes(steps)`: the indexes of the steps whose input version does not exist at their point of the chain.
 - `mergePastedFeatures`, `featuresToClipboardText`, `parseClipboardFeatures`: copy and paste of features.
 - `svgToDataUri(svg, viewMode)`, `DEFAULT_SVG_VIEW_BOX`: SVG codes as data URIs.

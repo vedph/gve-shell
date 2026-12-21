@@ -73,6 +73,7 @@ import {
   Snapshot,
 } from '../../models';
 import { MatBadge } from '@angular/material/badge';
+import { map, Observable, of, take } from 'rxjs';
 import { OperationSourceEditorComponent } from '../operation-source-editor/operation-source-editor.component';
 import { SvgViewMode, SvgViewSize } from '../../utils/svg-data-uri';
 import {
@@ -331,6 +332,8 @@ export class SnapshotEditorComponent {
    * The state shared by the editors.
    */
   private readonly _store = inject(SnapshotEditorStore);
+  private readonly _simpleEditor = viewChild(SimpleEditorComponent);
+  private readonly _editorTabs = viewChild<MatTabGroup>('editorTabs');
 
   /**
    * The form with the editable draft: base text and operations, rebuilt
@@ -612,8 +615,67 @@ export class SnapshotEditorComponent {
    */
   public onEditorTabChange(index: number): void {
     const mode = EDITOR_MODES[index];
-    if (mode) {
-      this.activeEditor.set(mode);
+    if (!mode || mode === this.activeEditor()) {
+      return;
+    }
+    // leaving the simple editor: its edits must be valid, or discarded
+    if (this.activeEditor() === 'simple') {
+      this.ensureSimpleEditorValid(
+        'The operations in the simple editor have errors. Discard the ' +
+          'changes since the last valid operations, or stay to fix them?',
+      ).subscribe((ok) => {
+        if (ok) {
+          this.activeEditor.set(mode);
+        } else {
+          // stay in the simple editor: the tab group already moved
+          const tabs = this._editorTabs();
+          if (tabs) {
+            tabs.selectedIndex = this.activeEditorIndex();
+          }
+        }
+      });
+      return;
+    }
+    this.activeEditor.set(mode);
+  }
+
+  /**
+   * Ensure that the operations of the store correspond to the edits of the
+   * simple editor, when active: convert its pending edits, and when they
+   * have errors ask users whether to discard them (returning to the last
+   * valid operations).
+   * @param message The confirmation message.
+   * @returns An observable with true if the operations can be used (also
+   * after discarding the edits), false if users want to fix them.
+   */
+  private ensureSimpleEditorValid(message: string): Observable<boolean> {
+    const simple = this._simpleEditor();
+    if (this.activeEditor() !== 'simple' || !simple || simple.flush()) {
+      return of(true);
+    }
+    return this._dialogService
+      .confirm('Invalid Operations', message, 'discard', 'stay')
+      .pipe(
+        take(1),
+        map((yes: boolean) => {
+          if (yes) {
+            simple.discard();
+          }
+          return !!yes;
+        }),
+      );
+  }
+
+  /**
+   * Replace the operations with those edited in the simple editor.
+   * @param operations The operations.
+   */
+  public onSimpleOperationsChange(operations: CharChainOperation[]): void {
+    this._previewRan = false;
+    this.closeEditedOperation();
+    this.setOperations(operations);
+    if (this.options.autoRun().value()) {
+      this.runToLast();
     }
   }
 
@@ -725,6 +787,12 @@ export class SnapshotEditorComponent {
       }
     } else if (isGveShortcut(event, GVE_SHORTCUTS.runAll)) {
       event.preventDefault();
+      // in the simple editor, run only valid edits
+      const simple = this._simpleEditor();
+      if (this.activeEditor() === 'simple' && simple) {
+        simple.onRunRequest();
+        return;
+      }
       if (this.form.operations().value().length) {
         this.runToLast();
       }
@@ -1479,6 +1547,13 @@ export class SnapshotEditorComponent {
     if (this.form().invalid() || this.noSave()) {
       return;
     }
-    this.snapshot.set(this.getSnapshot());
+    this.ensureSimpleEditorValid(
+      'The operations in the simple editor have errors. Discard the ' +
+        'changes since the last valid operations, saving them?',
+    ).subscribe((ok) => {
+      if (ok) {
+        this.snapshot.set(this.getSnapshot());
+      }
+    });
   }
 }

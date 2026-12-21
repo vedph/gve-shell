@@ -42,5 +42,6 @@ export * from './lib/dsl/text-version-simulator';
 
 export * from './lib/utils/feature-clipboard';
 export * from './lib/utils/keyboard-shortcuts';
+export * from './lib/utils/simulation-check';
 export * from './lib/utils/step-tags';
 export * from './lib/utils/svg-data-uri';

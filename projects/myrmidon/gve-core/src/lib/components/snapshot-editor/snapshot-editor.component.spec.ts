@@ -13,17 +13,20 @@ import { By } from '@angular/platform-browser';
 import { SnapshotEditorComponent } from './snapshot-editor.component';
 import { FeatureSetEditorComponent } from '../feature-set-editor/feature-set-editor.component';
 import { ChainResultViewComponent } from '../chain-result-view/chain-result-view.component';
+import { SimpleEditorComponent } from '../simple-editor/simple-editor.component';
 import {
   CharChainResult,
   GveApiService,
 } from '../../services/gve-api.service';
 import {
+  CharNode,
   CharChainOperation,
   OperationType,
   ResultWrapper,
   Snapshot,
 } from '../../models';
 import { GveBaseTextService } from '../../services/gve-base-text.service';
+import { TextVersionSimulator } from '../../dsl/text-version-simulator';
 
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 // the form tags the objects in its own draft arrays with a hidden identity
@@ -44,15 +47,32 @@ const op = (
 /**
  * Build a fake execution result for the specified operations, where each
  * operation N (1-based) takes vN-1 as input and outputs vN, unless the
- * operation defines its own tags.
+ * operation defines its own tags. The version node IDs are those simulated
+ * in the browser, so that the store finds no mismatch with the backend.
  */
-function fakeResult(ops: CharChainOperation[]): CharChainResult {
-  const nodes = GveBaseTextService.stringToBaseChars('abc');
-  const versionNodeIds: { [tag: string]: number[] } = { v0: [1, 2, 3] };
+function fakeResult(
+  ops: CharChainOperation[],
+  text: string | CharNode[] = 'ab\nc',
+): CharChainResult {
+  const baseText =
+    typeof text === 'string' ? GveBaseTextService.stringToBaseChars(text) : text;
+  const nodes = structuredClone(baseText);
+  const sim = new TextVersionSimulator(baseText);
+  ops.forEach((o) => sim.execute(o));
+  const versionNodeIds: { [tag: string]: number[] } = {};
+  const known = new Set(nodes.map((n) => n.id));
+  for (const tag of sim.tags) {
+    versionNodeIds[tag] = [...(sim.getIds(tag) ?? [])];
+    // the nodes added by the operations
+    for (const id of versionNodeIds[tag].filter((id) => !known.has(id))) {
+      known.add(id);
+      const data = sim.getChar(id) ?? '';
+      nodes.push({ id, label: data, data, sourceTag: tag });
+    }
+  }
   const steps = ops.map((o, i) => {
     const inputTag = o.inputTag || `v${i}`;
     const outputTag = o.outputTag || `v${i + 1}`;
-    versionNodeIds[outputTag] = [1, 2, 3, 100 + i];
     nodes.push({
       id: 100 + i,
       label: `${i}`,
@@ -90,8 +110,8 @@ describe('SnapshotEditorComponent', () => {
   beforeEach(() => {
     api = {
       runOperations: vi.fn(
-        (_t: unknown, ops: CharChainOperation[]) =>
-          of({ result: fakeResult(ops) }) as Observable<
+        (t: CharNode[], ops: CharChainOperation[]) =>
+          of({ result: fakeResult(ops, t) }) as Observable<
             ResultWrapper<CharChainResult>
           >,
       ),
@@ -825,8 +845,9 @@ describe('SnapshotEditorComponent', () => {
       api.runOperations.mockReturnValue(pending);
       const { c } = await setup({ snapshot: SNAPSHOT() });
       expect(c.busy()).toBe(true);
-      api.runOperations.mockImplementation((_t, ops: CharChainOperation[]) =>
-        of({ result: fakeResult(ops) }),
+      api.runOperations.mockImplementation(
+        (t: CharNode[], ops: CharChainOperation[]) =>
+          of({ result: fakeResult(ops, t) }),
       );
       c.runTo(0);
       expect(pending.observed).toBe(false);
@@ -913,6 +934,15 @@ describe('SnapshotEditorComponent', () => {
   });
 
   describe('edited operation preceding text', () => {
+    // each operation adds a character after "c" (node 4): v0=1-4, v1=1-5,
+    // v2=1-4,6,5, v3=1-4,7,6,5
+    const ADDS = (): Snapshot => ({
+      text: 'ab\nc',
+      operations: ['o1', 'o2', 'o3'].map((id, i) =>
+        op(id, { type: OperationType.addAfter, at: 4, run: 1, value: `${i}` }),
+      ),
+    });
+
     it('should be undefined without edited operation or result', async () => {
       const { c } = await setup({ snapshot: { text: 'abc', operations: [] } });
       expect(c.editedOpPrecedingText()).toBeUndefined();
@@ -921,43 +951,39 @@ describe('SnapshotEditorComponent', () => {
     });
 
     it('should use the input version of an executed operation', async () => {
-      const { c } = await setup({ snapshot: SNAPSHOT() });
+      const { c } = await setup({ snapshot: ADDS() });
       c.editOperation(1);
       // o2 input is v1
-      expect(c.editedOpPrecedingText()!.map((n) => n.id)).toEqual([
-        1, 2, 3, 100,
-      ]);
+      expect(c.editedOpPrecedingText()!.map((n) => n.id)).toEqual([1, 2, 3, 4, 5]);
     });
 
     it('should use the base text for the first operation', async () => {
-      const { c } = await setup({ snapshot: SNAPSHOT() });
+      const { c } = await setup({ snapshot: ADDS() });
       c.editOperation(0);
-      expect(c.editedOpPrecedingText()!.map((n) => n.id)).toEqual([1, 2, 3]);
+      expect(c.editedOpPrecedingText()!.map((n) => n.id)).toEqual([1, 2, 3, 4]);
     });
 
     it('should use the output of the last operation for a new one', async () => {
-      const { c } = await setup({ snapshot: SNAPSHOT() });
+      const { c } = await setup({ snapshot: ADDS() });
       c.editNewOperation();
       expect(c.editedOpPrecedingText()!.map((n) => n.id)).toEqual([
-        1, 2, 3, 102,
+        1, 2, 3, 4, 7, 6, 5,
       ]);
     });
 
     it('should use an explicit known input tag of a new operation', async () => {
-      const { c } = await setup({ snapshot: SNAPSHOT() });
+      const { c } = await setup({ snapshot: ADDS() });
       c.editedOpIndex.set(-1);
       c.editedOp.set(op('new', { inputTag: 'v1' }));
-      expect(c.editedOpPrecedingText()!.map((n) => n.id)).toEqual([
-        1, 2, 3, 100,
-      ]);
+      expect(c.editedOpPrecedingText()!.map((n) => n.id)).toEqual([1, 2, 3, 4, 5]);
     });
 
     it('should use v0 for a new operation in an empty chain', async () => {
-      const { c } = await setup({ snapshot: SNAPSHOT() });
+      const { c } = await setup({ snapshot: ADDS() });
       // simulate a result still available while operations were removed
       c.form.operations().value.set([]);
       c.editNewOperation();
-      expect(c.editedOpPrecedingText()!.map((n) => n.id)).toEqual([1, 2, 3]);
+      expect(c.editedOpPrecedingText()!.map((n) => n.id)).toEqual([1, 2, 3, 4]);
     });
   });
 
@@ -1263,6 +1289,122 @@ describe('SnapshotEditorComponent', () => {
       expect(
         screen.getByRole('button', { name: 'operation' }),
       ).toBeDisabled();
+    });
+  });
+
+  describe('simple editor', () => {
+    const simpleEditor = (fixture: ComponentFixture<SnapshotEditorComponent>) =>
+      fixture.debugElement.query(By.directive(SimpleEditorComponent))
+        .componentInstance as SimpleEditorComponent;
+    const opIds = (c: SnapshotEditorComponent) =>
+      c.form.operations().value().map((o) => o.id);
+
+    async function setupSimple() {
+      const result = await setup({
+        snapshot: SNAPSHOT(),
+        initialEditor: 'simple',
+      });
+      await result.fixture.whenStable();
+      return { ...result, simple: simpleEditor(result.fixture) };
+    }
+
+    it('should replace the operations with those of the simple editor', async () => {
+      const { c, simple } = await setupSimple();
+      simple.text.set('delete b');
+      expect(simple.flush()).toBe(true);
+      const ops = c.form.operations().value();
+      expect(ops.length).toBe(1);
+      expect(ops[0]).toMatchObject({ type: OperationType.delete, run: 1 });
+    });
+
+    it('should rerun the operations of the simple editor with auto-run', async () => {
+      const { c, simple } = await setupSimple();
+      c.options.autoRun().value.set(true);
+      api.runOperations.mockClear();
+      simple.text.set('delete b');
+      simple.flush();
+      expect(api.runOperations).toHaveBeenCalledTimes(1);
+      expect(api.runOperations.mock.calls[0][1].length).toBe(1);
+    });
+
+    it('should apply valid pending edits when switching to the advanced editor', async () => {
+      const { c, fixture, simple } = await setupSimple();
+      simple.text.set('delete b');
+      await userEvent.click(screen.getByRole('tab', { name: /advanced/ }));
+      await fixture.whenStable();
+      expect(dialog.confirm).not.toHaveBeenCalled();
+      expect(c.activeEditor()).toBe('advanced');
+      expect(c.form.operations().value().length).toBe(1);
+    });
+
+    it('should stay in the simple editor to fix invalid edits', async () => {
+      dialog.confirm.mockReturnValue(of(false));
+      const { c, fixture, simple } = await setupSimple();
+      simple.text.set('delete zz');
+      await userEvent.click(screen.getByRole('tab', { name: /advanced/ }));
+      await fixture.whenStable();
+      expect(dialog.confirm).toHaveBeenCalledTimes(1);
+      expect(c.activeEditor()).toBe('simple');
+      expect(screen.getByRole('tab', { name: /simple/ })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      expect(simple.text()).toBe('delete zz');
+      expect(opIds(c)).toEqual(['o1', 'o2', 'o3']);
+    });
+
+    it('should discard invalid edits when switching to the advanced editor', async () => {
+      const { c, fixture, simple } = await setupSimple();
+      const generated = simple.text();
+      simple.text.set('delete zz');
+      await userEvent.click(screen.getByRole('tab', { name: /advanced/ }));
+      await fixture.whenStable();
+      expect(dialog.confirm).toHaveBeenCalledTimes(1);
+      expect(c.activeEditor()).toBe('advanced');
+      expect(opIds(c)).toEqual(['o1', 'o2', 'o3']);
+      expect(simple.text()).toBe(generated);
+    });
+
+    it('should not save invalid edits of the simple editor', async () => {
+      dialog.confirm.mockReturnValue(of(false));
+      const { saved, simple } = await setupSimple();
+      simple.text.set('delete zz');
+      await userEvent.click(screen.getByRole('button', { name: /save/i }));
+      expect(dialog.confirm).toHaveBeenCalledTimes(1);
+      expect(saved).toEqual([]);
+    });
+
+    it('should save the last valid operations discarding invalid edits', async () => {
+      const { saved, simple } = await setupSimple();
+      simple.text.set('delete zz');
+      await userEvent.click(screen.getByRole('button', { name: /save/i }));
+      expect(dialog.confirm).toHaveBeenCalledTimes(1);
+      expect(saved.length).toBe(1);
+      expect(saved[0]!.operations.map((o) => o.id)).toEqual(['o1', 'o2', 'o3']);
+    });
+
+    it('should save valid pending edits of the simple editor', async () => {
+      const { saved, simple } = await setupSimple();
+      simple.text.set('delete b');
+      await userEvent.click(screen.getByRole('button', { name: /save/i }));
+      expect(dialog.confirm).not.toHaveBeenCalled();
+      expect(saved.length).toBe(1);
+      expect(saved[0]!.operations.length).toBe(1);
+    });
+
+    it('should not run invalid edits of the simple editor', async () => {
+      const { simple } = await setupSimple();
+      api.runOperations.mockClear();
+      simple.text.set('delete zz');
+      await userEvent.click(
+        screen.getByRole('button', { name: 'run operations' }),
+      );
+      expect(api.runOperations).not.toHaveBeenCalled();
+      expect(snackBar.open).toHaveBeenCalledWith(
+        expect.stringContaining('Fix the errors'),
+        'OK',
+        expect.anything(),
+      );
     });
   });
 

@@ -73,6 +73,7 @@ describe('SnapshotEditorStore', () => {
     snackBar = { open: vi.fn() };
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     TestBed.configureTestingModule({
       providers: [
         SnapshotEditorStore,
@@ -171,6 +172,52 @@ describe('SnapshotEditorStore', () => {
     expect(store.busy()).toBe(false);
     expect(calls[0].observed).toBe(false);
     expect(store.result()).toBeUndefined();
+  });
+
+  describe('simulation check', () => {
+    // "abc" with "c" deleted: v0 = 1,2,3; v1 = 1,2
+    const text = () => GveBaseTextService.stringToBaseChars('abc');
+    const del: CharChainOperation = {
+      id: 'd',
+      type: OperationType.delete,
+      at: 3,
+      run: 1,
+    };
+    const backend = (v1: number[]): CharChainResult => ({
+      ...result(),
+      versionNodeIds: { v0: [1, 2, 3], v1 },
+    });
+
+    it('should not warn when the backend matches the simulation', () => {
+      store.run(text(), [del]);
+      respond(calls[0], { result: backend([1, 2]) });
+      expect(snackBar.open).not.toHaveBeenCalled();
+    });
+
+    it('should warn when the backend differs from the simulation', () => {
+      store.run(text(), [del]);
+      respond(calls[0], { result: backend([1, 3]) });
+      expect(store.result()).toBeDefined();
+      expect(snackBar.open).toHaveBeenCalledTimes(1);
+      expect(snackBar.open).toHaveBeenCalledWith(
+        expect.stringContaining('differ from the backend in v1'),
+        'OK',
+      );
+    });
+
+    it('should prefer the unknown input tags warning', () => {
+      const r = backend([1, 3]);
+      r.steps = [
+        { operation: del, inputTag: 'v9', outputTag: 'v1', refNodeIds: [] },
+      ];
+      store.run(text(), [del]);
+      respond(calls[0], { result: r });
+      expect(snackBar.open).toHaveBeenCalledTimes(1);
+      expect(snackBar.open).toHaveBeenCalledWith(
+        expect.stringContaining('Unknown input version'),
+        'OK',
+      );
+    });
   });
 
   it('should warn about unknown input tags', () => {

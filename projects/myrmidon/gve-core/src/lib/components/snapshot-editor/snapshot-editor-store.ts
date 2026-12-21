@@ -8,6 +8,7 @@ import { CharChainOperation, CharNode, Snapshot } from '../../models';
 import { CharChainResult, GveApiService } from '../../services/gve-api.service';
 import { GveBaseTextService } from '../../services/gve-base-text.service';
 import { getUnknownInputStepIndexes } from '../../utils/step-tags';
+import { compareSimulation } from '../../utils/simulation-check';
 import { requiredArray } from '../../validators/signal-validators';
 
 /**
@@ -144,13 +145,13 @@ export class SnapshotEditorStore {
    * refers to a version which does not exist at their point of the chain:
    * their output is empty, which might otherwise look like a glitch.
    */
-  private warnUnknownInputTags(result?: CharChainResult): void {
+  private warnUnknownInputTags(result?: CharChainResult): boolean {
     if (!result) {
-      return;
+      return false;
     }
     const indexes = [...getUnknownInputStepIndexes(result.steps)];
     if (!indexes.length) {
-      return;
+      return false;
     }
     const list = indexes
       .map((i) => {
@@ -163,6 +164,42 @@ export class SnapshotEditorStore {
         'empty. Check their input tags.',
       'OK',
     );
+    return true;
+  }
+
+  /**
+   * Warn the user when the versions produced by the backend differ from
+   * those simulated in the browser, which the simple editor relies on: its
+   * text references might be resolved wrongly.
+   * @returns True if there were differences.
+   */
+  private warnSimulationMismatch(
+    text: CharNode[],
+    operations: CharChainOperation[],
+    result?: CharChainResult,
+  ): boolean {
+    if (!result?.versionNodeIds) {
+      return false;
+    }
+    let mismatches;
+    try {
+      mismatches = compareSimulation(text, operations, result.versionNodeIds);
+    } catch (error) {
+      console.warn('Simulation check failed', error);
+      return false;
+    }
+    if (!mismatches.length) {
+      return false;
+    }
+    console.warn('Simulated versions differ from the backend', mismatches);
+    this._snackbar.open(
+      'The versions simulated in the browser differ from the backend in ' +
+        mismatches.map((m) => m.tag).join(', ') +
+        ': text references in the simple editor might be wrong. ' +
+        'Please report this issue.',
+      'OK',
+    );
+    return true;
   }
 
   /**
@@ -192,10 +229,13 @@ export class SnapshotEditorStore {
             this._snackbar.open(wrapper.error, 'OK');
             return;
           }
-          console.log('result:', wrapper.result);
           beforeResult?.(wrapper.result);
           this.result.set(wrapper.result);
-          this.warnUnknownInputTags(wrapper.result);
+          // unknown input tags make the simulation meaningless, and their
+          // warning is the actionable one: check the simulation only without
+          if (!this.warnUnknownInputTags(wrapper.result)) {
+            this.warnSimulationMismatch(text, operations, wrapper.result);
+          }
         },
         error: (error) => {
           console.error(error);

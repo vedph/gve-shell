@@ -56,6 +56,21 @@ export interface DslCaret {
 }
 
 /**
+ * An ID attached to a line of the operations pane, which follows the line
+ * while the text is edited around it (e.g. the ID of the operation whose
+ * head line it is).
+ */
+export interface DslLineTag {
+  /** The line number (1-N). */
+  line: number;
+  /** The ID. */
+  id: string;
+}
+
+// decoration stickiness: never grows when typing at edges
+const STICKINESS_NEVER_GROWS = 1;
+
+/**
  * The default debounce time (ms) of caret line changes.
  */
 export const SIMPLE_OPERATIONS_CARET_DEBOUNCE = 250;
@@ -153,6 +168,8 @@ export class SimpleOperationsPaneComponent {
   private readonly _disposables: IDisposable[] = [];
   private _caretTimer?: ReturnType<typeof setTimeout>;
   private _lastCaretLine?: number;
+  // the IDs of the line tags decorations, with their tag IDs
+  private _tagDecorations = new Map<string, string>();
 
   /**
    * The DSL text.
@@ -163,6 +180,13 @@ export class SimpleOperationsPaneComponent {
    * The data for completions and hovers.
    */
   public readonly context = input<DslLanguageContext>({});
+
+  /**
+   * The IDs to attach to lines, tracking them while the text is edited.
+   * Whenever this changes, it replaces all the tags (set it together with
+   * the text, as its lines refer to it).
+   */
+  public readonly lineTags = input<readonly DslLineTag[]>([]);
 
   /**
    * The diagnostics to show.
@@ -286,6 +310,15 @@ export class SimpleOperationsPaneComponent {
       untracked(() => this.setMarkers(diagnostics));
     });
 
+    // set the line tags
+    effect(() => {
+      const tags = this.lineTags();
+      if (!this.ready()) {
+        return;
+      }
+      untracked(() => this.setLineTags(tags));
+    });
+
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(this._caretTimer);
       this._disposables.forEach((d) => d.dispose());
@@ -369,6 +402,97 @@ export class SimpleOperationsPaneComponent {
     this.updateCaret(position?.lineNumber ?? 1, position?.column ?? 1);
     this.ready.set(true);
     this.setMarkers(this.diagnostics());
+    this.setLineTags(this.lineTags());
+  }
+
+  /**
+   * Replace all the line tags with the specified ones. The editor text is
+   * first synchronized with the bound text, to which the tags refer.
+   */
+  private setLineTags(tags: readonly DslLineTag[]): void {
+    const ed = this._editor;
+    const model = ed?.getModel();
+    if (!ed || !model) {
+      return;
+    }
+    if (ed.getValue() !== this.text()) {
+      ed.setValue(this.text());
+    }
+    const lineCount = model.getLineCount();
+    const valid = tags.filter((t) => t.line >= 1 && t.line <= lineCount);
+    const ids = ed.deltaDecorations(
+      [...this._tagDecorations.keys()],
+      valid.map((t) => ({
+        range: {
+          startLineNumber: t.line,
+          startColumn: 1,
+          endLineNumber: t.line,
+          endColumn: model.getLineMaxColumn(t.line),
+        },
+        options: { stickiness: STICKINESS_NEVER_GROWS },
+      })),
+    );
+    this._tagDecorations = new Map(ids.map((id, i) => [id, valid[i].id]));
+  }
+
+  /**
+   * Add tags to lines, keeping the existing ones.
+   * @param tags The tags to add, referring to the current text.
+   */
+  public addLineTags(tags: readonly DslLineTag[]): void {
+    const ed = this._editor;
+    const model = ed?.getModel();
+    if (!ed || !model || !tags.length) {
+      return;
+    }
+    const lineCount = model.getLineCount();
+    const valid = tags.filter((t) => t.line >= 1 && t.line <= lineCount);
+    const ids = ed.deltaDecorations(
+      [],
+      valid.map((t) => ({
+        range: {
+          startLineNumber: t.line,
+          startColumn: 1,
+          endLineNumber: t.line,
+          endColumn: model.getLineMaxColumn(t.line),
+        },
+        options: { stickiness: STICKINESS_NEVER_GROWS },
+      })),
+    );
+    ids.forEach((id, i) => this._tagDecorations.set(id, valid[i].id));
+  }
+
+  /**
+   * Get the line tags as they are now, after the edits of the text, in
+   * their line order, or undefined when the editor is not ready. When more
+   * tags are on the same line (e.g. after deleting the line of one), the
+   * one whose line was not deleted wins, else the first one. Tags whose
+   * lines were deleted are dropped.
+   */
+  public getLineTags(): DslLineTag[] | undefined {
+    const ed = this._editor;
+    const model = ed?.getModel();
+    if (!ed || !model) {
+      return undefined;
+    }
+    const byLine = new Map<number, { id: string; empty: boolean }>();
+    for (const [decoration, id] of this._tagDecorations) {
+      const range = model.getDecorationRange(decoration);
+      if (!range) {
+        continue;
+      }
+      const empty =
+        range.startLineNumber === range.endLineNumber &&
+        range.startColumn === range.endColumn;
+      const line = range.startLineNumber;
+      const existing = byLine.get(line);
+      if (!existing || (existing.empty && !empty)) {
+        byLine.set(line, { id, empty });
+      }
+    }
+    return [...byLine.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([line, t]) => ({ line, id: t.id }));
   }
 
   private updateCaret(line: number, column: number): void {

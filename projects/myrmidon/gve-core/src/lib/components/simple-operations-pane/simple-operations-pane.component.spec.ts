@@ -89,11 +89,22 @@ function createFakeEditor(text: string, uri = 'inmemory://model/1') {
   const cursorListeners: ((e: {
     position: { lineNumber: number; column: number };
   }) => void)[] = [];
+  type Range = {
+    startLineNumber: number;
+    startColumn: number;
+    endLineNumber: number;
+    endColumn: number;
+  };
+  const decorations = new Map<string, Range>();
+  let decorationCount = 0;
   const model = {
     uri: { toString: () => uri },
     getLanguageId: vi.fn(() => 'gve-dsl'),
     getLineContent: (n: number) => lines[n - 1] ?? '',
     getValue: () => lines.join('\n'),
+    getLineCount: () => lines.length,
+    getLineMaxColumn: (n: number) => (lines[n - 1] ?? '').length + 1,
+    getDecorationRange: (id: string) => decorations.get(id) ?? null,
   };
   const notify = () =>
     cursorListeners.forEach((l) => l({ position: { ...position } }));
@@ -130,6 +141,24 @@ function createFakeEditor(text: string, uri = 'inmemory://model/1') {
       position = { ...p };
       notify();
     }),
+    getValue: () => lines.join('\n'),
+    setValue: vi.fn((value: string) => {
+      lines = value.split('\n');
+    }),
+    deltaDecorations: vi.fn(
+      (old: string[], added: { range: Range }[]): string[] => {
+        old.forEach((id) => decorations.delete(id));
+        return added.map((d) => {
+          const id = `d${++decorationCount}`;
+          decorations.set(id, { ...d.range });
+          return id;
+        });
+      },
+    ),
+    /** Test helper: move a decoration, as if by editing. */
+    moveDecoration: (id: string, range: Range) => decorations.set(id, range),
+    /** Test helper: get the decorations. */
+    getDecorations: () => decorations,
     focus: vi.fn(),
     trigger: vi.fn(),
     updateOptions: vi.fn(),
@@ -522,5 +551,74 @@ describe('SimpleOperationsPaneComponent', () => {
       GVE_DSL_MARKER_OWNER,
       [],
     );
+  });
+
+  describe('line tags', () => {
+    it('should tag lines, syncing the editor text first', async () => {
+      const { editor, c } = await setup('delete a\n- f=1\ndelete b', {
+        lineTags: [
+          { line: 1, id: 'x' },
+          { line: 3, id: 'y' },
+          { line: 9, id: 'out' },
+        ],
+      });
+      expect(editor.getDecorations().size).toBe(2);
+      expect(c.getLineTags()).toEqual([
+        { line: 1, id: 'x' },
+        { line: 3, id: 'y' },
+      ]);
+    });
+
+    it('should set the editor text to the bound one before tagging', async () => {
+      const { editor, fixture } = await setup('a');
+      editor.setText('stale');
+      fixture.componentRef.setInput('text', 'a\nb');
+      fixture.componentRef.setInput('lineTags', [{ line: 2, id: 'x' }]);
+      fixture.detectChanges();
+      expect(editor.setValue).toHaveBeenCalledWith('a\nb');
+      expect(editor.getDecorations().size).toBe(1);
+    });
+
+    it('should replace all the tags when they change', async () => {
+      const { c, fixture } = await setup('a\nb', {
+        lineTags: [{ line: 1, id: 'x' }],
+      });
+      fixture.componentRef.setInput('lineTags', [{ line: 2, id: 'y' }]);
+      fixture.detectChanges();
+      expect(c.getLineTags()).toEqual([{ line: 2, id: 'y' }]);
+    });
+
+    it('should follow the lines of tags, preferring lines not deleted', async () => {
+      const { c, editor } = await setup('a\nb\nc', {
+        lineTags: [
+          { line: 1, id: 'x' },
+          { line: 2, id: 'y' },
+        ],
+      });
+      const [dx, dy] = [...editor.getDecorations().keys()];
+      // line 1 deleted: its tag collapses on the line of y
+      editor.moveDecoration(dx, {
+        startLineNumber: 1,
+        startColumn: 1,
+        endLineNumber: 1,
+        endColumn: 1,
+      });
+      editor.moveDecoration(dy, {
+        startLineNumber: 1,
+        startColumn: 1,
+        endLineNumber: 1,
+        endColumn: 2,
+      });
+      expect(c.getLineTags()).toEqual([{ line: 1, id: 'y' }]);
+    });
+
+    it('should add tags keeping the existing ones', async () => {
+      const { c } = await setup('a\nb', { lineTags: [{ line: 1, id: 'x' }] });
+      c.addLineTags([{ line: 2, id: 'y' }]);
+      expect(c.getLineTags()).toEqual([
+        { line: 1, id: 'x' },
+        { line: 2, id: 'y' },
+      ]);
+    });
   });
 });
