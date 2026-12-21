@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/angular';
+import { fireEvent, render, screen } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { By } from '@angular/platform-browser';
 import { of } from 'rxjs';
@@ -27,7 +27,7 @@ describe('BaseTextEditorComponent', () => {
     });
     const chars = () =>
       Array.from(
-        result.container.querySelectorAll('gve-base-text-char #container'),
+        result.container.querySelectorAll('cadmus-text-segment-view'),
       ) as HTMLElement[];
     return { ...result, c: result.fixture.componentInstance, textChange, chars };
   }
@@ -125,10 +125,7 @@ describe('BaseTextEditorComponent', () => {
     // nothing selected
     expect(textChange).not.toHaveBeenCalled();
 
-    c.onSelectedChar({
-      char: { id: 2, label: 'b' } as never,
-      event: new MouseEvent('click'),
-    });
+    c.onSelectedChar({ id: 2, label: 'b', data: 'b' });
     const features = [
       { name: 'x', value: 'y', setPolicy: FeatureSetPolicy.single },
     ];
@@ -145,20 +142,48 @@ describe('BaseTextEditorComponent', () => {
 
   it('should reset the selection when the text changes', async () => {
     const { c, fixture } = await setup('ab');
-    c.onSelectedChar({
-      char: { id: 1, label: 'a' } as never,
-      event: new MouseEvent('click'),
-    });
+    c.onSelectedChar({ id: 1, label: 'a', data: 'a' });
     fixture.componentRef.setInput('text', 'cd');
     await fixture.whenStable();
     expect(c.selectedChar()).toBeUndefined();
     expect(c.form.userText().value()).toBe('cd');
   });
 
-  it('should set the text range', async () => {
+  it('should set the text range from the selection', async () => {
     const { c } = await setup('ab');
-    c.onRangePick({ at: 1, run: 2 });
+    const nodes = c.text()!;
+    c.onSelectionChange({ nodes, range: { at: 1, run: 2 } });
     expect(c.textRange()).toEqual({ at: 1, run: 2 });
+    // a range does not select a char
+    expect(c.selectedChar()).toBeUndefined();
+    // a single char is selected
+    c.onSelectionChange({ nodes: [nodes[1]], range: { at: 2, run: 1 } });
+    expect(c.selectedChar()).toBe(nodes[1]);
+    // a range keeps the selected char
+    c.onSelectionChange({ nodes, range: { at: 1, run: 2 } });
+    expect(c.selectedChar()).toBe(nodes[1]);
+    // clearing the selection clears the range
+    c.onSelectionChange({ nodes: [] });
+    expect(c.textRange()).toBeUndefined();
+    expect(c.selectedChar()).toBe(nodes[1]);
+  });
+
+  it('should select chars by dragging and with the keyboard', async () => {
+    const { c, chars, fixture } = await setup('abc');
+    const viewport = fixture.nativeElement.querySelector(
+      '.viewport',
+    ) as HTMLElement;
+    fireEvent.pointerDown(chars()[0], { button: 0 });
+    fireEvent.pointerMove(chars()[2]);
+    fireEvent.pointerUp(chars()[2], { button: 0 });
+    await fixture.whenStable();
+    expect(c.textRange()).toEqual({ at: 1, run: 3 });
+    expect(c.selectedChar()).toBeUndefined();
+    // collapse to the previous char
+    fireEvent.keyDown(viewport, { key: 'ArrowLeft' });
+    await fixture.whenStable();
+    expect(c.textRange()).toEqual({ at: 2, run: 1 });
+    expect(c.selectedChar()!.id).toBe(2);
   });
 
   it('should not confirm a text reset when a feature is accepted', async () => {

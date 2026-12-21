@@ -1,48 +1,54 @@
-.toolbar {
+/*
+ * The view grows with its text, unless its maxHeight is set: in this
+ * case, the text scrolls within it.
+ */
+:host {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+cadmus-segmented-text-view {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.tools {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
   flex-wrap: wrap;
+  gap: 2px;
+  min-width: 0;
 }
-.search-field {
-  flex: 0 0 auto;
-  min-width: 200px;
-  max-width: 300px;
+
+.dense {
+  --mat-icon-button-state-layer-size: 32px;
+  --mat-icon-button-icon-size: 20px;
+  padding: 4px;
+  width: 32px;
+  height: 32px;
 }
-.match-count {
-  font-weight: bold;
-  padding: 4px 8px;
-  border-radius: 4px;
-  color: var(--mat-sys-success);
+
+.dense mat-icon {
+  font-size: 20px;
+  width: 20px;
+  height: 20px;
 }
-.match-count.no-matches {
-  background-color: var(--mat-sys-error-container);
-  color: var(--mat-sys-on-error-container);
-}
-.line {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.line * {
-  flex: 0 0 auto;
-}
-.nr {
-  font-size: 0.8em;
-  font-weight: bold;
+
+.toggle {
   color: var(--mat-sys-on-surface-variant);
-  margin: 0 4px;
 }
-.toolbar button.active {
-  background-color: var(--mat-sys-secondary-container);
+
+.toggle.on {
   color: var(--mat-sys-on-secondary-container);
+  background-color: var(--mat-sys-secondary-container);
 }
+
 .picked-ids {
-  font-family: monospace;
+  font-family: 'Roboto Mono', Consolas, monospace;
   font-size: 0.85em;
-  padding: 4px 8px;
+  padding: 2px 8px;
   border-radius: 4px;
   background-color: var(--mat-sys-primary-container);
   color: var(--mat-sys-on-primary-container);

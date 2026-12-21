@@ -17,14 +17,13 @@ import { MatTooltip } from '@angular/material/tooltip';
 
 import { DialogService } from '@myrmidon/ngx-mat-tools';
 
-import { BaseTextCharEvent } from '../base-text-char/base-text-char.component';
 import {
+  BaseTextSelection,
   BaseTextViewComponent,
-  BaseTextRange,
 } from '../base-text-view/base-text-view.component';
 import { FeatureValueSvgMap } from '../feature-editor/feature-editor.component';
 import { FeatureSetEditorComponent } from '../feature-set-editor/feature-set-editor.component';
-import { CharNode, Feature } from '../../models';
+import { BaseTextRange, CharNode, Feature } from '../../models';
 import { GveBaseTextService } from '../../services/gve-base-text.service';
 import { softMaxLength } from '../../validators/signal-validators';
 import { SvgViewMode, SvgViewSize } from '../../utils/svg-data-uri';
@@ -139,14 +138,6 @@ export class BaseTextEditorComponent {
   });
 
   constructor() {
-    // diagnostic logging for multiValuedFeatureIds
-    effect(() => {
-      console.log(
-        '[BaseTextEditor] multiValuedFeatureIds:',
-        this.multiValuedFeatureIds(),
-      );
-    });
-
     // when the text changes (and so the draft is rebuilt from it), reset
     // the selected char and the form interaction state
     effect(() => {
@@ -163,9 +154,26 @@ export class BaseTextEditorComponent {
     this.selectedCharLabel.set(undefined);
   }
 
-  public onSelectedChar(event: BaseTextCharEvent): void {
-    this.selectedChar.set(this.text()!.find((c) => c.id === event.char.id));
-    this.selectedCharLabel.set(event.char.label);
+  /**
+   * Handle a selection in the text view: the range of the selection is
+   * shown, and a single selected character becomes the character whose
+   * features are edited (a wider selection keeps the current one).
+   * @param selection The selection.
+   */
+  public onSelectionChange(selection: BaseTextSelection): void {
+    this.textRange.set(selection.range);
+    if (selection.nodes.length === 1) {
+      this.onSelectedChar(selection.nodes[0]);
+    }
+  }
+
+  /**
+   * Select the specified character for editing its features.
+   * @param node The character node.
+   */
+  public onSelectedChar(node: CharNode): void {
+    this.selectedChar.set(this.text()!.find((c) => c.id === node.id));
+    this.selectedCharLabel.set(node.label);
   }
 
   public onFeaturesChange(features: Feature[]): void {
@@ -182,10 +190,6 @@ export class BaseTextEditorComponent {
     );
     this.selectedChar.set({ ...char, features: updatedFeatures });
     this.textChange.emit(chars);
-  }
-
-  public onRangePick(range: BaseTextRange) {
-    this.textRange.set(range);
   }
 
   public setTextFromUser(): void {

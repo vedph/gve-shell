@@ -32,5 +32,4 @@ minimumReleaseAgeExclude:
   - '@vitest/spy@5.0.2'
   - vitest@5.0.2
   - '@vitest/coverage-v8@5.0.2'
-overrides:
-  rollup: npm:@rollup/wasm-node
+  - '@myrmidon/cadmus-text-segment@0.0.4'

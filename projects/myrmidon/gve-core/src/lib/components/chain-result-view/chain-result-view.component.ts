@@ -19,6 +19,7 @@ import { MatIcon } from '@angular/material/icon';
 import { MatSelect } from '@angular/material/select';
 
 import {
+  BaseTextRange,
   CharNode,
   Feature,
   OperationFeature,
@@ -27,14 +28,13 @@ import {
 import { FeatureSetViewComponent } from '../feature-set-view/feature-set-view.component';
 import { StepsMapComponent } from '../steps-map/steps-map.component';
 import {
+  BaseTextSelection,
   BaseTextViewComponent,
-  BaseTextRange,
 } from '../base-text-view/base-text-view.component';
 import {
   ChainOperationContextStep,
   CharChainResult,
 } from '../../services/gve-api.service';
-import { BaseTextCharEvent } from '../base-text-char/base-text-char.component';
 import { debounceUntilDestroyed } from '../../utils/debounce-until-destroyed';
 import { getUnknownInputStepIndexes } from '../../utils/step-tags';
 import { MatTooltip } from "@angular/material/tooltip";
@@ -107,6 +107,13 @@ export class ChainResultViewComponent implements AfterViewInit {
   );
 
   /**
+   * The nodes of the result keyed by their ID.
+   */
+  private readonly _nodeMap = computed(
+    () => new Map((this.result()?.nodes ?? []).map((n) => [n.id, n])),
+  );
+
+  /**
    * Ordered nodes for the current step's version, resolved from
    * `result.versionNodeIds` and `result.nodes`.
    */
@@ -117,7 +124,7 @@ export class ChainResultViewComponent implements AfterViewInit {
       return [];
     }
     const ids = result.versionNodeIds[step.outputTag] ?? [];
-    const nodeMap = new Map(result.nodes.map((n) => [n.id, n]));
+    const nodeMap = this._nodeMap();
     return ids.map((id) => nodeMap.get(id)!).filter(Boolean);
   });
 
@@ -347,31 +354,53 @@ export class ChainResultViewComponent implements AfterViewInit {
   }
 
   private getNodeFeatures(id: number): Feature[] {
-    const result = this.result();
     const step = this.step();
-    if (!result || !step) {
+    if (!step) {
       return [];
     }
-    const node = result.nodes.find((n) => n.id === id);
-    return node?.features?.[step.outputTag] ?? [];
+    return this._nodeMap().get(id)?.features?.[step.outputTag] ?? [];
   }
 
-  private findNode(id: number): CharNode | null {
-    return this.result()?.nodes.find((n) => n.id === id) ?? null;
+  /**
+   * Handle a selection in the step's text: a single character shows its
+   * features, a range the features shared by all its characters. Clearing
+   * the selection clears them.
+   * @param selection The selection.
+   */
+  public onTextSelectionChange(selection: BaseTextSelection): void {
+    if (!selection.range) {
+      this.selection.set(undefined);
+      this.selectionFeatures.set([]);
+      this.selectionRange.set(undefined);
+    } else if (selection.range.run === 1) {
+      this.onTextCharPick(selection.nodes[0]);
+    } else {
+      this.onTextRangePick(selection.range);
+    }
   }
 
-  public onTextCharPick(event: BaseTextCharEvent): void {
-    const features = this.getNodeFeatures(event.char.id);
-    const node = this.findNode(event.char.id)!;
-    this.selection.set(`${event.char.label} (${node.sourceTag})`);
+  /**
+   * Show the features of the specified character of the step's text.
+   * @param node The character node.
+   */
+  public onTextCharPick(node: CharNode): void {
+    const features = this.getNodeFeatures(node.id);
+    const sourceTag = this._nodeMap().get(node.id)?.sourceTag;
+    this.selection.set(`${node.label} (${sourceTag})`);
     this.selectionFeatures.set([...features]);
 
-    this.selectionRange.set({ at: event.char.id, run: 1 });
+    this.selectionRange.set({ at: node.id, run: 1 });
   }
 
+  /**
+   * Show the features shared by all the characters in the specified range
+   * of the step's text.
+   * @param range The range, with at least 2 characters (single characters
+   * are handled by `onTextCharPick`).
+   */
   public onTextRangePick(range: BaseTextRange): void {
     if (range.run === 1) {
-      // already handled by onTextCharPick
+      // handled by onTextCharPick
       return;
     }
     this.selection.set(range.at + '×' + range.run);

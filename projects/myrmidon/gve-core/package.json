@@ -20,6 +20,7 @@
     "@angular/common": "^22.2.0",
     "@angular/core": "^22.2.0",
     "@angular/material": "^22.2.0",
+    "@myrmidon/cadmus-text-segment": "^0.0.4",
     "@myrmidon/ngx-mat-tools": "^3.0.1",
     "@myrmidon/ngx-tools": "^3.0.2",
     "@myrmidon/gve-snapshot-rendition": "^2.0.11",

@@ -9,8 +9,7 @@ import {
 import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 
-import { CharNode } from '../../models';
-import { BaseTextRange } from '../base-text-view/base-text-view.component';
+import { BaseTextRange, CharNode } from '../../models';
 
 export interface OpTextRange extends BaseTextRange {
   /**
@@ -23,7 +22,7 @@ export interface OpTextRange extends BaseTextRange {
 /**
  * Text peephole component. This shows a window of a text version,
  * with a maximum number of characters, each with its text value and
- * numeric ID similar to the BaseTextCharComponent. Users can scroll
+ * numeric ID similar to the BaseTextViewComponent. Users can scroll
  * the window to "slide" the text and see its surrounding characters,
  * or double click to reset the window to its default position, where
  * selected characters are centered.
@@ -237,7 +236,13 @@ export class TextPeepholeComponent {
     this.isDragging.set(true);
     this._dragStartX = event.clientX;
     this._dragStartWindowStart = this.windowStart();
-    (event.target as HTMLElement).setPointerCapture?.(event.pointerId);
+    // capturing throws NotFoundError when the pointer is no longer active
+    // (e.g. already released): dragging then works only within the window
+    try {
+      (event.target as HTMLElement).setPointerCapture?.(event.pointerId);
+    } catch {
+      // ignore
+    }
   }
 
   /**

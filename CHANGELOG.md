@@ -1,5 +1,20 @@
 # History
 
+## 8.1.0
+
+- 2026-12-21:
+  - ⚠️ `BaseTextViewComponent` is now an adapter of the generic segmented text view of `@myrmidon/cadmus-text-segment` (new dependency, 0.0.4), replacing the custom character rendering. `BaseTextCharComponent` (and its `BaseTextChar`, `BaseTextCharEvent`) was removed. Nothing is lost, and users get: selection by dragging, SHIFT+click, and keyboard (arrows, Home/End, CTRL+Home/End, CTRL+A, ESC), CTRL+C to copy, zoom, finding with match navigation (and optionally case-sensitive), a coordinates box showing the selection as `AT` or `ATxRUN` and selecting from typed coordinates, word wrapping, M3 theme colors (dark mode included), and better performance with long texts. Breaking changes in its API:
+    - outputs `charPick` and `rangePick` are replaced by `selectionChange` (`BaseTextSelection`: selected `nodes` and their `range`, emitted also when the selection is cleared) and `charClick` (`BaseTextCharClick`).
+    - inputs `defaultColor`, `defaultBorderColor`, `selectionColor`, `searchHighlightColor` are replaced by the new `settings` input (`Partial<SegmentedTextSettings>`). The color set by `colorCallback` now fills the character box (rather than its ID box), with a contrasting text color.
+    - new inputs `settings`, `ariaLabel`, and two-way `selectedIds` model, so that parents can drive the selection.
+    - a range is extended with SHIFT+click (it was CTRL+click), as in text editors. ID and index can be shown together: the toolbar button toggles the index.
+    - search highlights no longer hide the selection, so selecting does not clear the search any more.
+  - `BaseTextRange` moved to `models.ts` (still exported by the library).
+  - 🆕 `CharNodeTextSegmenter`, adapting character nodes to segmented text blocks (one per line) and defining `AT`/`ATxRUN` coordinates.
+  - `ChainResultViewComponent`: clearing the selection in the text (ESC) clears the selected range and features. The features of nodes are looked up via a map, rather than scanning all the nodes for each character (quadratic with long texts).
+  - `BaseTextEditorComponent`: `onSelectedChar` gets a `CharNode`; new `onSelectionChange` (`onRangePick` was removed).
+  - 🐛 `TextPeepholeComponent`: pointer capture could throw `NotFoundError` (e.g. when the pointer was already released), breaking drag handling.
+  - the library README now has a full conceptual and reference documentation of the components.
 - 2026-12-20:
   - 🆕 `FeatureEditorComponent` shows a preview of the SVG corresponding to the current value (or to each value of a multi-valued feature), if any. The SVG codes are in the new `featValueSvgs` input (`FeatureValueSvgMap`, keyed by `name:value`), and their view is set by the new `svgValueSize` and `svgValueViewMode` inputs. These are also inputs of `FeatureSetEditorComponent` and `BaseTextEditorComponent`; in `ChainOperationEditorComponent` and `SnapshotEditorComponent` the SVG codes are in the new `valueSvgs` property of `FeatureDefinitions`. All the additions are optional.
   - 🆕 `SvgValueViewComponent`, `svgToDataUri`.

@@ -1,133 +1,135 @@
 import {
-  ChangeDetectionStrategy,
   Component,
   computed,
-  DestroyRef,
   effect,
   inject,
   input,
-  OnInit,
+  linkedSignal,
+  model,
   output,
   signal,
+  untracked,
 } from '@angular/core';
-import { debounceTime, Subject } from 'rxjs';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { MatButton, MatIconButton } from '@angular/material/button';
-import { MatFormField, MatSuffix } from '@angular/material/form-field';
-import { MatIcon } from '@angular/material/icon';
-import { MatInput } from '@angular/material/input';
-import { MatTooltip } from '@angular/material/tooltip';
-import { MatSnackBar } from '@angular/material/snack-bar';
 import { Clipboard } from '@angular/cdk/clipboard';
+import { MatIconButton } from '@angular/material/button';
+import { MatIcon } from '@angular/material/icon';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTooltip } from '@angular/material/tooltip';
 
+import { ColorNameService, ColorToContrastPipe } from '@myrmidon/ngx-tools';
 import {
-  BaseTextChar,
-  BaseTextCharComponent,
-  BaseTextCharEvent,
-} from '../base-text-char/base-text-char.component';
-import { CharNode } from '../../models';
+  SegmentedTextSettings,
+  SegmentedTextView,
+  TextSegmentClick,
+  TextSegmentFindOptions,
+  TextSegmentSelection,
+} from '@myrmidon/cadmus-text-segment';
+
+import { BaseTextRange, CharNode } from '../../models';
+import {
+  CharNodeColorFn,
+  CharNodeTextSegmenter,
+} from '../../services/char-node-text-segmenter';
 
 /**
- * A range in the base text.
+ * A selection in a base text view.
  */
-export interface BaseTextRange {
-  at: number;
-  run: number;
+export interface BaseTextSelection {
+  /**
+   * The selected nodes, in their text order. Empty when the selection
+   * was cleared.
+   */
+  nodes: CharNode[];
+  /**
+   * The range of the selected nodes, if any.
+   */
+  range?: BaseTextRange;
 }
+
+/**
+ * A click on a character of a base text view.
+ */
+export interface BaseTextCharClick {
+  /** The clicked node. */
+  node: CharNode;
+  /** The pointer event which completed the click. */
+  event: PointerEvent;
+}
+
+/**
+ * The default settings of the base text view, overridable via its
+ * `settings` input.
+ */
+export const BASE_TEXT_VIEW_SETTINGS: Readonly<
+  Partial<SegmentedTextSettings>
+> = Object.freeze({
+  showIdBox: true,
+  wrapMode: 'word',
+});
+
+// each segment is a single character, so find across segments by default
+const FIND_OPTIONS: Partial<TextSegmentFindOptions> = Object.freeze({
+  crossSegments: true,
+});
 
 /**
  * 🔑 `gve-base-text-view`
  *
- * A component to display a selectable base text. Its input is either a string or an
- * array of `CharNode`'s. The base text is the starting text in a set of transformations,
- * and is represented as a sequence of characters with optional metadata.
- * This component allows users to view and select characters or ranges of characters.
- * Used by the chain result view component and the base text editor component.
+ * A view of a text as a sequence of selectable characters, each with its
+ * node ID. This adapts an array of `CharNode`'s to the generic segmented
+ * text view of `@myrmidon/cadmus-text-segment`, where each character is a
+ * segment and each line a block, so that users can select characters like
+ * in a text editor (click, drag, SHIFT+click, keyboard), find text, zoom,
+ * and get or type the selection coordinates (`AT` or `ATxRUN`, see
+ * `CharNodeTextSegmenter`). The toolbar also has buttons to copy the text
+ * or coordinates of the selection, to toggle the index (0-based position
+ * in the text) of each character, and to collect the IDs of the characters
+ * double clicked. The selection is cleared whenever the text changes.
+ * Used by the chain result view, the snapshot editor, and the base text
+ * editor.
  *
- * - ▶️ `defaultColor` (`string`): the default color for the text.
- * - ▶️ `colorCallback` (callback): an optional callback to get the color of a
- * character node.
- * - ▶️ `defaultBorderColor` (`string`): the default border color for the text.
- * - ▶️ `borderColorCallback` (callback): an optional callback to get the border color
- * of a character node.
- * - ▶️ `selectionColor` (`string`): the color for the selected text.
- * - ▶️ `hasLineNumber` (`boolean`): true if line numbers should be displayed next
- * to each line.
- * - ▶️ `maxHeight` (`string`): the optional maximum height (any CSS height) of
- * the text, which scrolls vertically when longer.
- * - a toolbar button lets users toggle between showing each character's node
- * ID or its 0-based index, tracked by the `showIndex` signal.
- * - ▶️ `text` (`string` | `CharNode[]`): the text to display.
- * - 🔥 `charPick` (`BaseTextCharEvent`): emitted when a character is picked.
- * - 🔥 `rangePick` (`BaseTextRange`): emitted when a range is picked.
+ * - ▶️ `text` (`CharNode[]`): the text to display.
+ * - ▶️ `colorCallback` (`CharNodeColorFn`): an optional function returning
+ * the fill color of a character (or null for the default).
+ * - ▶️ `borderColorCallback` (`CharNodeColorFn`): an optional function
+ * returning the border color of a character (or null for the default).
+ * - ▶️ `hasLineNumber` (`boolean`): true to show line numbers.
+ * - ▶️ `maxHeight` (`string`): the optional maximum height (any CSS height)
+ * of the view, whose text scrolls when longer.
+ * - ▶️ `settings` (`Partial<SegmentedTextSettings>`): display settings
+ * overriding the defaults (`BASE_TEXT_VIEW_SETTINGS`).
+ * - ▶️ `ariaLabel` (`string`): the accessible label of the text.
+ * - 🔁 `selectedIds` (`number[]`): the IDs of the selected nodes.
+ * - 🔥 `selectionChange` (`BaseTextSelection`): emitted whenever the user
+ * changes the selection, also when clearing it.
+ * - 🔥 `charClick` (`BaseTextCharClick`): emitted when the user clicks a
+ * character.
  */
 @Component({
   selector: 'gve-base-text-view',
-  imports: [
-    MatButton,
-    MatIconButton,
-    MatFormField,
-    MatSuffix,
-    MatIcon,
-    MatInput,
-    MatTooltip,
-    BaseTextCharComponent,
-  ],
+  imports: [MatIconButton, MatIcon, MatTooltip, SegmentedTextView],
   templateUrl: './base-text-view.component.html',
   styleUrl: './base-text-view.component.css',
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '[style.max-height]': 'maxHeight() || null',
+  },
 })
-export class BaseTextViewComponent implements OnInit {
-  private readonly _destroyRef = inject(DestroyRef);
+export class BaseTextViewComponent {
   private readonly _clipboard = inject(Clipboard);
   private readonly _snackBar = inject(MatSnackBar);
-  private readonly _searchSubject = new Subject<string>();
-  private _lastSelectedPosition?: number;
-  private _selectionAnchor?: number;
+  private readonly _colorNames = inject(ColorNameService);
+  private readonly _contrast = new ColorToContrastPipe(this._colorNames);
+  private _lastText?: CharNode[];
 
   /**
-   * The default color for the text.
+   * The segmenter used for coordinates.
    */
-  public readonly defaultColor = input('#DBDBDB');
+  public readonly segmenter = new CharNodeTextSegmenter();
 
   /**
-   * The default border color for the text.
+   * The find options of the view.
    */
-  public readonly defaultBorderColor = input('#DBDBDB');
-
-  /**
-   * The color for the selected text.
-   */
-  public readonly selectionColor = input('#3E92CC');
-
-  /**
-   * The color for search match highlights.
-   */
-  public readonly searchHighlightColor = input('#FFD54F');
-
-  /**
-   * True if line numbers should be displayed next to each line.
-   */
-  public readonly hasLineNumber = input(false);
-
-  /**
-   * The maximum height of the text (any CSS height). When the text is
-   * longer, it scrolls vertically, while the toolbar stays visible. When
-   * not set, the text has no height limit.
-   */
-  public readonly maxHeight = input<string | undefined>();
-
-  /**
-   * The search query entered in the toolbar.
-   */
-  public readonly searchQuery = signal('');
-
-  /**
-   * The positions of search matches (start and length pairs).
-   */
-  private readonly searchMatches = signal<{ start: number; length: number }[]>(
-    [],
-  );
+  public readonly findOptions = FIND_OPTIONS;
 
   /**
    * The text to display.
@@ -135,544 +137,67 @@ export class BaseTextViewComponent implements OnInit {
   public readonly text = input<CharNode[]>([]);
 
   /**
-   * An optional callback to get the color of a character node.
+   * An optional function returning the fill color of a character node.
+   * Return null to use the default color. The text color is set to
+   * contrast with it.
+   */
+  public readonly colorCallback = input<CharNodeColorFn | undefined>();
+
+  /**
+   * An optional function returning the border color of a character node.
    * Return null to use the default color.
    */
-  public readonly colorCallback = input<
-    ((node: CharNode) => string | null) | undefined
+  public readonly borderColorCallback = input<CharNodeColorFn | undefined>();
+
+  /**
+   * True if line numbers should be displayed next to each line.
+   */
+  public readonly hasLineNumber = input(false);
+
+  /**
+   * The maximum height of the view (any CSS height). When the text is
+   * longer, it scrolls vertically, while the toolbar stays visible. When
+   * not set, the view grows with its text.
+   */
+  public readonly maxHeight = input<string | undefined>();
+
+  /**
+   * Display settings overriding the defaults of this view
+   * (`BASE_TEXT_VIEW_SETTINGS`) and of the segmented text view. Line
+   * numbers are set by `hasLineNumber`, unless set here; the index boxes
+   * are toggled by users, starting from the value set here.
+   */
+  public readonly settings = input<
+    Partial<SegmentedTextSettings> | undefined
   >();
 
   /**
-   * An optional callback to get the color of a character node.
-   * Return null to use the default color.
+   * The accessible label of the text.
    */
-  public readonly borderColorCallback = input<
-    ((node: CharNode) => string | null) | undefined
-  >();
+  public readonly ariaLabel = input<string>('text');
 
   /**
-   * Emitted when a character is picked.
+   * The IDs of the selected nodes, in their text order.
    */
-  public readonly charPick = output<BaseTextCharEvent>();
+  public readonly selectedIds = model<number[]>([]);
 
   /**
-   * Emitted when a range is picked. This is preceded by a character pick event.
-   * The range is defined by the starting character and the number of characters.
-   * The range is inclusive.
+   * Emitted whenever the user changes the selection, also when clearing it.
    */
-  public readonly rangePick = output<BaseTextRange>();
+  public readonly selectionChange = output<BaseTextSelection>();
 
   /**
-   * True to show each character's 0-based index instead of its node ID.
-   * Toggled at will by the user via the toolbar button.
+   * Emitted when the user clicks a character.
    */
-  public readonly showIndex = signal<boolean>(false);
+  public readonly charClick = output<BaseTextCharClick>();
 
   /**
-   * The base characters organized by lines, computed from text input.
+   * True to show each character's 0-based index (position in the text)
+   * besides its node ID. Toggled by the user via the toolbar.
    */
-  private readonly baseLines = computed(() => {
-    return this.buildLines(
-      this.text(),
-      this.colorCallback(),
-      this.borderColorCallback(),
-    );
-  });
-
-  /**
-   * Signal for tracking selected range state.
-   */
-  private readonly selectedRange = signal<{
-    start: number;
-    end: number;
-  } | null>(null);
-
-  /**
-   * The lines with selection or search highlight state applied.
-   * Search highlights take priority over selection when present.
-   */
-  public readonly lines = computed(() => {
-    const base = this.baseLines();
-    const range = this.selectedRange();
-    const matches = this.searchMatches();
-
-    // If there are search matches, highlight them instead of selection
-    if (matches.length > 0) {
-      let position = 0;
-      return base.map((line) =>
-        line.map((char) => {
-          const currentPos = position++;
-          const isMatch = matches.some(
-            (m) => currentPos >= m.start && currentPos < m.start + m.length,
-          );
-          if (isMatch) {
-            return {
-              ...char,
-              oldColor: char.oldColor || char.color,
-              oldBorderColor: char.oldBorderColor || char.borderColor,
-              color: this.searchHighlightColor(),
-              borderColor: this.searchHighlightColor(),
-            };
-          }
-          return char;
-        }),
-      );
-    }
-
-    // Otherwise, apply selection highlight if present
-    if (!range) {
-      return base;
-    }
-
-    const { start, end } = range;
-    let position = 0;
-
-    return base.map((line) =>
-      line.map((char) => {
-        const currentPos = position++;
-        if (currentPos >= start && currentPos <= end) {
-          return {
-            ...char,
-            oldColor: char.oldColor || char.color,
-            oldBorderColor: char.oldBorderColor || char.borderColor,
-            color: this.selectionColor(),
-            borderColor: this.selectionColor(),
-          };
-        }
-        return char;
-      }),
-    );
-  });
-
-  constructor() {
-    // reset selection when text changes
-    effect(() => {
-      this.text();
-      this._lastSelectedPosition = undefined;
-      this._selectionAnchor = undefined;
-      this.selectedRange.set(null);
-      this.clearSearch();
-    });
-  }
-
-  public ngOnInit(): void {
-    // Setup debounced search. The search always uses the current query,
-    // so that a search pending when the query gets cleared (or when the
-    // text changes) does not resurrect stale highlights, and the same query
-    // can be searched again after clearing it.
-    this._searchSubject
-      .pipe(debounceTime(300), takeUntilDestroyed(this._destroyRef))
-      .subscribe(() => {
-        this.performSearch(this.searchQuery());
-      });
-  }
-
-  private buildLines(
-    text: CharNode[],
-    colorCallback?: (node: CharNode) => string | null,
-    borderColorCallback?: (node: CharNode) => string | null,
-  ): BaseTextChar[][] {
-    if (!text || text.length === 0) {
-      return [];
-    }
-
-    const newLines: BaseTextChar[][] = [];
-    newLines.push([]);
-
-    const nodes = text as CharNode[];
-
-    for (let i = 0; i < nodes.length; i++) {
-      const char: BaseTextChar = {
-        id: nodes[i].id,
-        index: i,
-        value: nodes[i].data,
-        label: nodes[i].label,
-        color: colorCallback
-          ? colorCallback(nodes[i]) || this.defaultColor()
-          : this.defaultColor(),
-        borderColor: borderColorCallback
-          ? borderColorCallback(nodes[i]) || this.defaultBorderColor()
-          : this.defaultBorderColor(),
-        emSize: 1.5,
-      };
-      char.oldColor = char.color;
-      char.oldBorderColor = char.borderColor;
-
-      newLines[newLines.length - 1].push(char);
-
-      if (char.value === '\n') {
-        newLines.push([]);
-      }
-    }
-
-    return newLines;
-  }
-
-  public onCharPick(event: BaseTextCharEvent): void {
-    // guard against null/undefined event.char
-    if (!event?.char) {
-      return;
-    }
-
-    // find the position of the clicked character in the flat array
-    const clickedPosition = this.findCharPosition(event.char.id);
-    if (clickedPosition === -1) {
-      return; // character not found
-    }
-
-    // search highlights take priority over the selection highlight, so
-    // that the selection would not be visible: picking a character ends
-    // the search
-    if (this.searchMatches().length || this.searchQuery()) {
-      this.clearSearch();
-    }
-
-    // calculate selection state
-    const isRangeSelection =
-      this._lastSelectedPosition !== undefined &&
-      this._lastSelectedPosition !== clickedPosition &&
-      event.event?.ctrlKey;
-
-    let rangeToEmit: BaseTextRange;
-
-    if (isRangeSelection && this._lastSelectedPosition !== undefined) {
-      // range selection: use positions, not IDs
-      const minPos = Math.min(this._lastSelectedPosition, clickedPosition);
-      const maxPos = Math.max(this._lastSelectedPosition, clickedPosition);
-
-      // update selection range
-      this.selectedRange.set({ start: minPos, end: maxPos });
-
-      // emit range based on the first character's ID at minPos and the count
-      const firstCharId = this.getCharIdAtPosition(minPos);
-      rangeToEmit = { at: firstCharId, run: maxPos - minPos + 1 };
-    } else {
-      // single character selection
-      this.selectedRange.set({ start: clickedPosition, end: clickedPosition });
-
-      // update last selected character and position, and set anchor for keyboard navigation
-      this._lastSelectedPosition = clickedPosition;
-      this._selectionAnchor = clickedPosition;
-
-      rangeToEmit = { at: event.char.id, run: 1 };
-    }
-
-    // emit events last, after all internal state is updated
-    this.charPick.emit(event);
-    this.rangePick.emit(rangeToEmit);
-  }
-
-  /**
-   * Find the position (index in flat array) of a character by its ID.
-   * Returns -1 if not found.
-   */
-  private findCharPosition(charId: number): number {
-    const baseLines = this.baseLines();
-    let position = 0;
-
-    for (const line of baseLines) {
-      for (const char of line) {
-        if (char.id === charId) {
-          return position;
-        }
-        position++;
-      }
-    }
-
-    return -1;
-  }
-
-  /**
-   * Get the character ID at a specific position in the flat array.
-   * Returns the ID or -1 if position is out of bounds.
-   */
-  private getCharIdAtPosition(position: number): number {
-    const baseLines = this.baseLines();
-    let currentPos = 0;
-
-    for (const line of baseLines) {
-      for (const char of line) {
-        if (currentPos === position) {
-          return char.id;
-        }
-        currentPos++;
-      }
-    }
-
-    return -1;
-  }
-
-  /**
-   * Handle search input changes and trigger debounced search.
-   */
-  public onSearchInput(query: string): void {
-    this.searchQuery.set(query);
-    this._searchSubject.next(query);
-  }
-
-  /**
-   * Perform the actual search and update match positions.
-   */
-  private performSearch(query: string): void {
-    if (!query || query.length === 0) {
-      this.searchMatches.set([]);
-      return;
-    }
-
-    const text = this.text();
-    if (!text || text.length === 0) {
-      this.searchMatches.set([]);
-      return;
-    }
-
-    // Build the full text string from CharNodes
-    const fullText = text.map((node) => node.data).join('');
-
-    // Find all matches (case-insensitive)
-    const matches: { start: number; length: number }[] = [];
-    const lowerQuery = query.toLowerCase();
-    const lowerText = fullText.toLowerCase();
-    let startIndex = 0;
-
-    while (startIndex < lowerText.length) {
-      const index = lowerText.indexOf(lowerQuery, startIndex);
-      if (index === -1) {
-        break;
-      }
-      matches.push({ start: index, length: query.length });
-      startIndex = index + 1;
-    }
-
-    this.searchMatches.set(matches);
-  }
-
-  /**
-   * Clear the search query and remove search highlights.
-   */
-  public clearSearch(): void {
-    this.searchQuery.set('');
-    this.searchMatches.set([]);
-  }
-
-  /**
-   * Toggle between showing each character's node ID or its 0-based index.
-   */
-  public toggleShowIndex(): void {
-    this.showIndex.set(!this.showIndex());
-  }
-
-  /**
-   * Get the total number of characters in the text.
-   */
-  private getTotalCharCount(): number {
-    return this.text().length;
-  }
-
-  /**
-   * Get the character at a specific position.
-   */
-  private getCharAtPosition(position: number): BaseTextChar | null {
-    const baseLines = this.baseLines();
-    let currentPos = 0;
-
-    for (const line of baseLines) {
-      for (const char of line) {
-        if (currentPos === position) {
-          return char;
-        }
-        currentPos++;
-      }
-    }
-
-    return null;
-  }
-
-  /**
-   * Handle keyboard events for arrow key navigation.
-   * - Left/Right: Move single selection to previous/next character
-   * - Shift+Left/Right: Extend selection range
-   */
-  public onKeyDown(event: KeyboardEvent): void {
-    const range = this.selectedRange();
-    if (!range) {
-      return;
-    }
-
-    const totalChars = this.getTotalCharCount();
-    if (totalChars === 0) {
-      return;
-    }
-
-    let newStart: number = range.start;
-    let newEnd: number = range.end;
-    let handled = false;
-
-    if (event.key === 'ArrowLeft') {
-      if (event.shiftKey) {
-        // Shift+Left: extend selection to the left from anchor
-        if (this._selectionAnchor === undefined) {
-          this._selectionAnchor = range.start;
-        }
-        // Determine which end to move based on anchor position
-        if (range.end === this._selectionAnchor) {
-          // Moving start to the left
-          newStart = Math.max(0, range.start - 1);
-          newEnd = range.end;
-        } else {
-          // Shrinking from right toward anchor, or extending left past anchor
-          if (range.end > this._selectionAnchor) {
-            // Shrink from right
-            newStart = range.start;
-            newEnd = range.end - 1;
-          } else {
-            // Extend left
-            newStart = Math.max(0, range.start - 1);
-            newEnd = range.end;
-          }
-        }
-        handled = true;
-      } else {
-        // Left without shift: move to single selection one position left
-        const currentPos = range.start;
-        const newPos = Math.max(0, currentPos - 1);
-        newStart = newPos;
-        newEnd = newPos;
-        this._selectionAnchor = newPos;
-        this._lastSelectedPosition = newPos;
-        handled = true;
-      }
-    } else if (event.key === 'ArrowRight') {
-      if (event.shiftKey) {
-        // Shift+Right: extend selection to the right from anchor
-        if (this._selectionAnchor === undefined) {
-          this._selectionAnchor = range.start;
-        }
-        // Determine which end to move based on anchor position
-        if (range.start === this._selectionAnchor) {
-          // Moving end to the right
-          newStart = range.start;
-          newEnd = Math.min(totalChars - 1, range.end + 1);
-        } else {
-          // Shrinking from left toward anchor, or extending right past anchor
-          if (range.start < this._selectionAnchor) {
-            // Shrink from left
-            newStart = range.start + 1;
-            newEnd = range.end;
-          } else {
-            // Extend right
-            newStart = range.start;
-            newEnd = Math.min(totalChars - 1, range.end + 1);
-          }
-        }
-        handled = true;
-      } else {
-        // Right without shift: move to single selection one position right
-        const currentPos = range.end;
-        const newPos = Math.min(totalChars - 1, currentPos + 1);
-        newStart = newPos;
-        newEnd = newPos;
-        this._selectionAnchor = newPos;
-        this._lastSelectedPosition = newPos;
-        handled = true;
-      }
-    }
-
-    if (handled) {
-      event.preventDefault();
-      this.selectedRange.set({ start: newStart, end: newEnd });
-
-      // Emit rangePick event
-      const firstCharId = this.getCharIdAtPosition(newStart);
-      const rangeToEmit: BaseTextRange = {
-        at: firstCharId,
-        run: newEnd - newStart + 1,
-      };
-      this.rangePick.emit(rangeToEmit);
-
-      // Emit charPick for single selection
-      if (newStart === newEnd) {
-        const char = this.getCharAtPosition(newStart);
-        if (char) {
-          this.charPick.emit({
-            char,
-            event: null as unknown as MouseEvent,
-          });
-        }
-      }
-    }
-  }
-
-  /**
-   * Copy the currently selected text to the clipboard.
-   */
-  public copySelection(): void {
-    const range = this.selectedRange();
-    if (!range) {
-      return;
-    }
-
-    const text = this.text();
-    if (!text || text.length === 0) {
-      return;
-    }
-
-    // Extract the selected characters
-    const selectedChars = text
-      .slice(range.start, range.end + 1)
-      .map((node) => node.data)
-      .join('');
-
-    this._clipboard.copy(selectedChars);
-    this._snackBar.open('Text copied', 'OK', { duration: 2000 });
-  }
-
-  /**
-   * Copy the currently selected range coordinates to the clipboard.
-   * Format: "ID" for single character, "IDxCOUNT" for range.
-   */
-  public copyCoordinates(): void {
-    const range = this.selectedRange();
-    if (!range) {
-      return;
-    }
-
-    const text = this.text();
-    if (!text || text.length === 0) {
-      return;
-    }
-
-    const startId = text[range.start].id;
-    const count = range.end - range.start + 1;
-
-    const coords = count === 1 ? `${startId}` : `${startId}x${count}`;
-
-    this._clipboard.copy(coords);
-    this._snackBar.open(`Coordinates copied: ${coords}`, 'OK', {
-      duration: 2000,
-    });
-  }
-
-  /**
-   * Check if there is an active selection.
-   */
-  public readonly hasSelection = computed(() => {
-    return this.selectedRange() !== null;
-  });
-
-  /**
-   * Get the total count of matched characters.
-   */
-  public readonly matchCount = computed(() => {
-    const matches = this.searchMatches();
-    return matches.reduce((sum, m) => sum + m.length, 0);
-  });
-
-  /**
-   * Check if a search is active (query is not empty).
-   */
-  public readonly isSearchActive = computed(() => {
-    return this.searchQuery().length > 0;
-  });
+  public readonly showIndex = linkedSignal<boolean>(
+    () => !!this.settings()?.showIndexBox,
+  );
 
   /**
    * Space-separated list of character IDs collected via double-click.
@@ -680,32 +205,148 @@ export class BaseTextViewComponent implements OnInit {
   public readonly pickedIds = signal('');
 
   /**
-   * Append a character's ID to the pickedIds string on double-click.
+   * The blocks (one per line) of segments (one per character).
    */
-  public onCharDblPick(event: BaseTextCharEvent): void {
-    if (!event?.char) {
-      return;
+  public readonly blocks = computed(() => {
+    const colorFn = this.colorCallback();
+    return CharNodeTextSegmenter.nodesToBlocks(this.text(), {
+      colorFn,
+      textColorFn: colorFn
+        ? (_, color) => (color ? this.getContrastColor(color) : undefined)
+        : undefined,
+      borderColorFn: this.borderColorCallback(),
+    });
+  });
+
+  /**
+   * The settings for the segmented text view.
+   */
+  public readonly viewSettings = computed<Partial<SegmentedTextSettings>>(
+    () => ({
+      ...BASE_TEXT_VIEW_SETTINGS,
+      showBlockNumbers: this.hasLineNumber(),
+      ...this.settings(),
+      showIndexBox: this.showIndex(),
+    }),
+  );
+
+  /**
+   * The selected nodes, in their text order.
+   */
+  public readonly selectedNodes = computed<CharNode[]>(() => {
+    const ids = this.selectedIds();
+    if (!ids.length) {
+      return [];
     }
-    const current = this.pickedIds();
-    this.pickedIds.set(current ? `${current} ${event.char.id}` : `${event.char.id}`);
+    const nodes = new Map(this.text().map((n) => [n.id, n]));
+    return ids.map((id) => nodes.get(id)!).filter(Boolean);
+  });
+
+  /**
+   * True if there is a selection.
+   */
+  public readonly hasSelection = computed(
+    () => this.selectedNodes().length > 0,
+  );
+
+  constructor() {
+    // clear the selection when the text changes (not on the first text,
+    // so that an initial selection can be bound)
+    effect(() => {
+      const text = this.text();
+      untracked(() => {
+        if (this._lastText !== undefined && this._lastText !== text) {
+          if (this.selectedIds().length) {
+            this.selectedIds.set([]);
+          }
+        }
+        this._lastText = text;
+      });
+    });
+  }
+
+  private getContrastColor(color: string): string | undefined {
+    // contrast is computed only for color names and hex colors: for others
+    // (e.g. CSS variables) the default text color is used
+    const normalized = this._colorNames.normalizeColor(color);
+    return normalized?.startsWith('#')
+      ? this._contrast.transform(normalized)
+      : undefined;
+  }
+
+  private getRange(nodes: CharNode[]): BaseTextRange | undefined {
+    return nodes.length ? { at: nodes[0].id, run: nodes.length } : undefined;
+  }
+
+  public onSelectionChange(selection: TextSegmentSelection<CharNode>): void {
+    const nodes = selection.segments.map((s) => s.payload!);
+    this.selectionChange.emit({ nodes, range: this.getRange(nodes) });
+  }
+
+  public onSegmentClick(click: TextSegmentClick<CharNode>): void {
+    this.charClick.emit({ node: click.segment.payload!, event: click.event });
   }
 
   /**
-   * Clear the collected IDs string.
+   * Append a character's ID to the picked IDs on double-click.
+   */
+  public onSegmentDblClick(
+    click: TextSegmentClick<CharNode, MouseEvent>,
+  ): void {
+    const id = click.segment.id;
+    this.pickedIds.update((ids) => (ids ? `${ids} ${id}` : `${id}`));
+  }
+
+  /**
+   * Toggle the display of the index of each character.
+   */
+  public toggleShowIndex(): void {
+    this.showIndex.update((v) => !v);
+  }
+
+  /**
+   * Copy the text of the selection to the clipboard.
+   */
+  public copySelection(): void {
+    const text = this.selectedNodes()
+      .map((n) => n.data)
+      .join('');
+    if (text && this._clipboard.copy(text)) {
+      this._snackBar.open('Text copied', 'OK', { duration: 2000 });
+    }
+  }
+
+  /**
+   * Copy the coordinates of the selection to the clipboard: `AT` for a
+   * single character, `ATxRUN` for a range.
+   */
+  public copyCoordinates(): void {
+    const range = this.getRange(this.selectedNodes());
+    if (!range) {
+      return;
+    }
+    const coords = CharNodeTextSegmenter.formatCoords(range);
+    if (this._clipboard.copy(coords)) {
+      this._snackBar.open(`Coordinates copied: ${coords}`, 'OK', {
+        duration: 2000,
+      });
+    }
+  }
+
+  /**
+   * Clear the picked IDs.
    */
   public clearPickedIds(): void {
     this.pickedIds.set('');
   }
 
   /**
-   * Copy the collected IDs string to the clipboard.
+   * Copy the picked IDs to the clipboard.
    */
   public copyPickedIds(): void {
     const ids = this.pickedIds();
-    if (!ids) {
-      return;
+    if (ids && this._clipboard.copy(ids)) {
+      this._snackBar.open('IDs copied', 'OK', { duration: 2000 });
     }
-    this._clipboard.copy(ids);
-    this._snackBar.open('IDs copied', 'OK', { duration: 2000 });
   }
 }

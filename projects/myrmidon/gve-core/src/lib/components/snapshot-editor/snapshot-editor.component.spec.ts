@@ -145,7 +145,8 @@ describe('SnapshotEditorComponent', () => {
     it('should not save when pressing Enter in a nested search box', async () => {
       const user = userEvent.setup();
       const { saved } = await setup({ snapshot: SNAPSHOT() });
-      const [search] = screen.getAllByPlaceholderText('search');
+      // the find box of the base text view
+      const [search] = screen.getAllByPlaceholderText('find');
       await user.type(search, 'a{Enter}');
       expect(saved).toEqual([]);
     });

@@ -50,10 +50,7 @@ import {
   GveSnapshotRendition,
 } from '@myrmidon/gve-snapshot-rendition';
 
-import {
-  BaseTextViewComponent,
-  BaseTextRange,
-} from '../base-text-view/base-text-view.component';
+import { BaseTextViewComponent } from '../base-text-view/base-text-view.component';
 import {
   ChainOperationEditorComponent,
   FeatureDefinitions,
@@ -69,6 +66,7 @@ import { BatchOperationEditorComponent } from '../batch-operation-editor/batch-o
 import { SnapshotTextEditorComponent } from '../snapshot-text-editor/snapshot-text-editor.component';
 import { FeatureSetEditorComponent } from '../feature-set-editor/feature-set-editor.component';
 import {
+  BaseTextRange,
   CharChainOperation,
   CharNode,
   Feature,
@@ -711,8 +709,10 @@ export class SnapshotEditorComponent {
   }
 
   /**
-   * Handle the event fired by the base text editor to pick a text range.
-   * @param range The picked range.
+   * Handle a text range picked from the base text view (any selection,
+   * or its clearing) or from the result view.
+   * @param range The picked range, or undefined when the selection was
+   * cleared.
    * @param applyToOp True to also apply the picked range to the edited operation.
    */
   public onRangePick(range?: BaseTextRange, applyToOp = false): void {

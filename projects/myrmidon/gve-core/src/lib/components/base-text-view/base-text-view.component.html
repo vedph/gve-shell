@@ -1,107 +1,77 @@
-<!-- Toolbar -->
-<div class="toolbar">
-  <mat-form-field appearance="outline" class="search-field">
-    <input
-      #searchInput
-      matInput
-      [value]="searchQuery()"
-      (input)="onSearchInput(searchInput.value)"
-      placeholder="search"
-    />
-    @if (searchQuery()) {
-      <button
-        type="button"
-        matSuffix
-        mat-icon-button
-        matTooltip="Clear search"
-        (click)="clearSearch()"
-        aria-label="Clear search"
-      >
-        <mat-icon class="mat-warn">close</mat-icon>
-      </button>
-    }
-  </mat-form-field>
-
-  @if (isSearchActive()) {
-    <span class="match-count" [class.no-matches]="matchCount() === 0">
-      {{ matchCount() }}
-    </span>
-  }
-
-  <button
-    type="button"
-    mat-stroked-button
-    matTooltip="Copy selection text to clipboard"
-    [disabled]="!hasSelection()"
-    (click)="copySelection()"
-  >
-    <mat-icon>content_copy</mat-icon>
-    copy
-  </button>
-
-  <button
-    type="button"
-    mat-stroked-button
-    matTooltip="Copy selection coordinates to clipboard"
-    [disabled]="!hasSelection()"
-    (click)="copyCoordinates()"
-  >
-    <mat-icon>pin_drop</mat-icon>
-    copy coords
-  </button>
-
-  <button
-    type="button"
-    mat-stroked-button
-    [class.active]="showIndex()"
-    [matTooltip]="showIndex() ? 'Show character IDs' : 'Show character indexes'"
-    (click)="toggleShowIndex()"
-  >
-    <mat-icon>{{ showIndex() ? 'tag' : 'numbers' }}</mat-icon>
-    {{ showIndex() ? 'index' : 'id' }}
-  </button>
-
-  @if (pickedIds()) {
-    <span class="picked-ids" matTooltip="Double-clicked character IDs">{{ pickedIds() }}</span>
+<cadmus-segmented-text-view
+  [blocks]="blocks()"
+  [segmenter]="segmenter"
+  [settings]="viewSettings()"
+  [findOptions]="findOptions"
+  [ariaLabel]="ariaLabel()"
+  [(selectedIds)]="selectedIds"
+  (selectionChange)="onSelectionChange($event)"
+  (segmentClick)="onSegmentClick($event)"
+  (segmentDblClick)="onSegmentDblClick($event)"
+>
+  <div segmentedTextToolbar class="tools">
+    <!-- copy text -->
     <button
       type="button"
       mat-icon-button
-      matTooltip="Clear collected IDs"
-      (click)="clearPickedIds()"
-      aria-label="Clear collected IDs"
-    >
-      <mat-icon>clear</mat-icon>
-    </button>
-    <button
-      type="button"
-      mat-icon-button
-      matTooltip="Copy collected IDs to clipboard"
-      (click)="copyPickedIds()"
-      aria-label="Copy collected IDs to clipboard"
+      class="dense"
+      matTooltip="Copy selection text to clipboard"
+      aria-label="copy selection text"
+      [disabled]="!hasSelection()"
+      (click)="copySelection()"
     >
       <mat-icon>content_copy</mat-icon>
     </button>
-  }
-</div>
-
-<!-- Text display -->
-<div
-  id="text"
-  tabindex="0"
-  [style.max-height]="maxHeight() || null"
-  [style.overflow-y]="maxHeight() ? 'auto' : null"
-  (keydown)="onKeyDown($event)"
->
-  @for (line of lines(); track $index) {
-    <div class="line">
-      @if (hasLineNumber()) {
-        <div class="nr">
-          {{ lines().indexOf(line) + 1 }}
-        </div>
-      }
-      @for (c of line; track c.id) {
-        <gve-base-text-char [char]="c" [showIndex]="showIndex()" (charPick)="onCharPick($event)" (charDblPick)="onCharDblPick($event)" />
-      }
-    </div>
-  }
-</div>
+    <!-- copy coordinates -->
+    <button
+      type="button"
+      mat-icon-button
+      class="dense"
+      matTooltip="Copy selection coordinates to clipboard"
+      aria-label="copy selection coordinates"
+      [disabled]="!hasSelection()"
+      (click)="copyCoordinates()"
+    >
+      <mat-icon>pin_drop</mat-icon>
+    </button>
+    <!-- toggle index -->
+    <button
+      type="button"
+      mat-icon-button
+      class="dense toggle"
+      [class.on]="showIndex()"
+      [attr.aria-pressed]="showIndex()"
+      matTooltip="Show the index of each character"
+      aria-label="show character indexes"
+      (click)="toggleShowIndex()"
+    >
+      <mat-icon>numbers</mat-icon>
+    </button>
+    <!-- IDs picked by double click -->
+    @if (pickedIds()) {
+      <span class="picked-ids" matTooltip="Double-clicked character IDs">{{
+        pickedIds()
+      }}</span>
+      <button
+        type="button"
+        mat-icon-button
+        class="dense"
+        matTooltip="Copy collected IDs to clipboard"
+        aria-label="copy collected IDs"
+        (click)="copyPickedIds()"
+      >
+        <mat-icon>content_copy</mat-icon>
+      </button>
+      <button
+        type="button"
+        mat-icon-button
+        class="dense"
+        matTooltip="Clear collected IDs"
+        aria-label="clear collected IDs"
+        (click)="clearPickedIds()"
+      >
+        <mat-icon>clear</mat-icon>
+      </button>
+    }
+  </div>
+</cadmus-segmented-text-view>

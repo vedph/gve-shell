@@ -1,5 +1,11 @@
-div#range {
-  margin: 8px;
+.form-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.info {
+  margin: 4px 0;
   border: 1px solid var(--mat-sys-on-surface-variant);
   border-radius: 6px;
   padding: 6px;

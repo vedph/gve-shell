@@ -3,23 +3,44 @@
     <mat-card-title>Base Text</mat-card-title>
   </mat-card-header>
 
-  <div>
-    <mat-form-field class="long-text">
-      <label>text</label>
-      <textarea matInput [formField]="form.text" rows="5"></textarea>
-    </mat-form-field>
-  </div>
-  @if (range()) {
-    <div id="range">{{ range()!.at }} x {{ range()!.run }}</div>
-  }
-
-  <hr />
   <mat-card-content>
+    <div>
+      <mat-form-field class="long-text">
+        <mat-label>text</mat-label>
+        <textarea matInput [formField]="form.text" rows="5"></textarea>
+      </mat-form-field>
+    </div>
+    <div class="form-row">
+      <mat-checkbox [formField]="form.lineNumbers">line numbers</mat-checkbox>
+      <mat-checkbox [formField]="form.colorVowels">color vowels</mat-checkbox>
+      <mat-form-field>
+        <mat-label>max height</mat-label>
+        <input matInput [formField]="form.maxHeight" placeholder="e.g. 200px" />
+      </mat-form-field>
+      <button type="button" matButton="outlined" (click)="selectFirstLine()">
+        select 1st line
+      </button>
+    </div>
+
+    <div class="form-row">
+      @if (selection()?.range; as range) {
+        <div class="info">selection: {{ range.at }} × {{ range.run }}</div>
+      }
+      <div class="info">bound IDs: {{ selectedIds().join(' ') || '-' }}</div>
+      @if (lastClick(); as node) {
+        <div class="info">last click: {{ node.label }} #{{ node.id }}</div>
+      }
+    </div>
+
+    <hr />
     <gve-base-text-view
       [text]="nodes()"
-      [hasLineNumber]="true"
-      (charPick)="onCharPick($event)"
-      (rangePick)="onRangePick($event)"
+      [hasLineNumber]="form.lineNumbers().value()"
+      [maxHeight]="form.maxHeight().value() || undefined"
+      [colorCallback]="colorCallback()"
+      [(selectedIds)]="selectedIds"
+      (selectionChange)="onSelectionChange($event)"
+      (charClick)="onCharClick($event)"
     />
   </mat-card-content>
 </mat-card>

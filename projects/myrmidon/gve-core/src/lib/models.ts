@@ -106,6 +106,16 @@ export interface CharChainOperation extends OperationMetadata {
 }
 
 /**
+ * A range in a text: the ID of its first character node, and the count of
+ * the nodes in it, in their text order (node IDs in a text version are not
+ * necessarily contiguous).
+ */
+export interface BaseTextRange {
+  at: number;
+  run: number;
+}
+
+/**
  * A single character node in an operation execution result.
  */
 export interface CharNode {

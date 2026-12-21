@@ -66,8 +66,8 @@
         [colorCallback]="getCharColor"
         [hasLineNumber]="true"
         [maxHeight]="textMaxHeight()"
-        (charPick)="onTextCharPick($event)"
-        (rangePick)="onTextRangePick($event)"
+        ariaLabel="step text"
+        (selectionChange)="onTextSelectionChange($event)"
       />
     </div>
     <!-- features -->

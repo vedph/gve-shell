@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/angular';
+import { fireEvent, render, screen } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 
 import { ChainResultViewComponent } from './chain-result-view.component';
@@ -7,8 +7,7 @@ import {
   ChainOperationContextStep,
   CharChainResult,
 } from '../../services/gve-api.service';
-import { BaseTextRange } from '../base-text-view/base-text-view.component';
-import { Feature, OperationType } from '../../models';
+import { BaseTextRange, Feature, OperationType } from '../../models';
 
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 // longer than the tag change debounce time
@@ -156,9 +155,9 @@ describe('ChainResultViewComponent', () => {
     });
     await settle();
     expect(c.stepNodes().map((n) => n.id)).toEqual([1, 4, 3]);
-    const labels = Array.from(container.querySelectorAll('#c-label')).map(
-      (e) => e.textContent!.trim(),
-    );
+    const labels = Array.from(
+      container.querySelectorAll('cadmus-text-segment-view'),
+    ).map((e) => e.getAttribute('aria-label'));
     expect(labels).toEqual(['a', 'X', 'c']);
     expect(c.stepGlobalFeatures()).toEqual([
       feat('version', 'final'),
@@ -232,13 +231,23 @@ describe('ChainResultViewComponent', () => {
   });
 
   it('should color chars with segment features', async () => {
-    const { c, settle } = await setup({
+    const { c, container, settle } = await setup({
       result: getResult(),
       initialStepIndex: 0,
     });
     await settle();
     expect(c.getCharColor({ id: 1, label: 'a', data: 'a' })).toBe('orange');
     expect(c.getCharColor({ id: 4, label: 'X', data: 'X' })).toBeNull();
+    // the color is rendered, with a contrasting text color
+    const rect = (id: number) =>
+      container.querySelector(
+        `[data-seg-id="${id}"] .text-rect`,
+      ) as SVGElement;
+    const text = (id: number) =>
+      container.querySelector(`[data-seg-id="${id}"] .text`) as SVGElement;
+    expect(rect(1).style.fill).toBe('orange');
+    expect(text(1).style.fill).toMatch(/^(#000000|rgb\(0, 0, 0\))$/);
+    expect(rect(4).style.fill).not.toBe('orange');
   });
 
   it('should show the features of a picked char', async () => {
@@ -248,7 +257,7 @@ describe('ChainResultViewComponent', () => {
       initialStepIndex: -1,
     });
     await settle();
-    const chars = container.querySelectorAll('gve-base-text-char #container');
+    const chars = container.querySelectorAll('cadmus-text-segment-view');
     await user.click(chars[1]);
     expect(c.selection()).toBe('X (v1)');
     expect(c.selectionFeatures()).toEqual([feat('f'), feat('h')]);
@@ -283,6 +292,49 @@ describe('ChainResultViewComponent', () => {
     expect(c.form.tag().value()).toBeNull();
     c.onTextRangePick({ at: 1, run: 2 });
     expect(c.selectionFeatures()).toEqual([feat('f'), feat('h')]);
+  });
+
+  it('should handle selections from the text view', async () => {
+    const { c, container, settle } = await setup({
+      result: getResult(),
+      initialStepIndex: -1,
+    });
+    await settle();
+    const nodes = c.stepNodes();
+    // a range: a + X
+    c.onTextSelectionChange({
+      nodes: nodes.slice(0, 2),
+      range: { at: 1, run: 2 },
+    });
+    expect(c.selection()).toBe('1×2');
+    expect(c.selectionFeatures()).toEqual([feat('f'), feat('h')]);
+    expect(c.selectionRange()).toEqual({ at: 1, run: 2 });
+    // a single char: X
+    c.onTextSelectionChange({ nodes: [nodes[1]], range: { at: 4, run: 1 } });
+    expect(c.selection()).toBe('X (v1)');
+    expect(c.selectionRange()).toEqual({ at: 4, run: 1 });
+    // cleared
+    c.onTextSelectionChange({ nodes: [] });
+    expect(c.selection()).toBeUndefined();
+    expect(c.selectionFeatures()).toEqual([]);
+    expect(c.selectionRange()).toBeUndefined();
+    await settle();
+    expect(container.querySelector('.range')).toBeNull();
+  });
+
+  it('should select a range by dragging in the text', async () => {
+    const { c, container, settle } = await setup({
+      result: getResult(),
+      initialStepIndex: -1,
+    });
+    await settle();
+    const chars = container.querySelectorAll('cadmus-text-segment-view');
+    fireEvent.pointerDown(chars[1], { button: 0 });
+    fireEvent.pointerMove(chars[2]);
+    fireEvent.pointerUp(chars[2], { button: 0 });
+    // X + c
+    expect(c.selectionRange()).toEqual({ at: 4, run: 2 });
+    expect(c.selectionFeatures()).toEqual([feat('h')]);
   });
 
   it('should ignore single-char range picks and unknown ranges', async () => {
@@ -349,7 +401,7 @@ describe('ChainResultViewComponent', () => {
     });
     await settle();
     const text = () =>
-      container.querySelector('gve-base-text-view #text') as HTMLElement;
+      container.querySelector('gve-base-text-view') as HTMLElement;
     expect(text().style.maxHeight).toBe('45vh');
     fixture.componentRef.setInput('textMaxHeight', '');
     await fixture.whenStable();
@@ -370,8 +422,8 @@ describe('ChainResultViewComponent', () => {
     }
 
     const labels = (container: Element) =>
-      Array.from(container.querySelectorAll('#text #c-label'))
-        .map((e) => e.textContent!.trim())
+      Array.from(container.querySelectorAll('#text cadmus-text-segment-view'))
+        .map((e) => e.getAttribute('aria-label'))
         .join('');
     const mapTexts = (container: Element) =>
       Array.from(container.querySelectorAll('gve-steps-map .step .text')).map(

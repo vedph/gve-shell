@@ -1,25 +1,22 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  signal,
-} from '@angular/core';
+import { Component, computed, signal } from '@angular/core';
 import { form, FormField } from '@angular/forms/signals';
 
+import { MatButton } from '@angular/material/button';
 import {
   MatCard,
   MatCardContent,
   MatCardHeader,
   MatCardTitle,
 } from '@angular/material/card';
-import { MatFormField } from '@angular/material/form-field';
+import { MatCheckbox } from '@angular/material/checkbox';
+import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 
 import {
-  BaseTextCharEvent,
+  BaseTextCharClick,
+  BaseTextSelection,
   BaseTextViewComponent,
   CharNode,
-  BaseTextRange,
   GveBaseTextService,
 } from '@myrmidon/gve-core';
 
@@ -30,37 +27,69 @@ const SAMPLE_TEXT =
   'two swans and a hen,\n' +
   'all built their nests in my beard!';
 
+const VOWELS = new Set(['a', 'e', 'i', 'o', 'u']);
+
 @Component({
   selector: 'app-var-base-text-view-demo',
   imports: [
     FormField,
+    MatButton,
     MatCard,
     MatCardContent,
     MatCardHeader,
     MatCardTitle,
+    MatCheckbox,
     MatFormField,
     MatInput,
+    MatLabel,
     BaseTextViewComponent,
   ],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './base-text-view-demo.component.html',
   styleUrl: './base-text-view-demo.component.scss',
 })
 export class BaseTextViewDemoComponent {
-  public readonly form = form(signal({ text: SAMPLE_TEXT }));
+  public readonly form = form(
+    signal({
+      text: SAMPLE_TEXT,
+      lineNumbers: true,
+      maxHeight: '',
+      colorVowels: false,
+    }),
+  );
 
-  public readonly range = signal<BaseTextRange | undefined>(undefined);
+  public readonly selection = signal<BaseTextSelection | undefined>(undefined);
+  public readonly lastClick = signal<CharNode | undefined>(undefined);
+  public readonly selectedIds = signal<number[]>([]);
+
   public readonly nodes = computed<CharNode[]>(() => {
     const text = this.form.text().value();
     return text ? GveBaseTextService.stringToBaseChars(text) : [];
   });
 
-  public onCharPick(event: BaseTextCharEvent): void {
-    console.log('Char picked:', event.char);
+  public readonly colorCallback = computed(() =>
+    this.form.colorVowels().value()
+      ? (node: CharNode) =>
+          VOWELS.has(node.data.toLowerCase()) ? 'orange' : null
+      : undefined,
+  );
+
+  public onSelectionChange(selection: BaseTextSelection): void {
+    console.log('Selection:', selection);
+    this.selection.set(selection);
   }
 
-  public onRangePick(range: BaseTextRange): void {
-    console.log('Range picked:', range);
-    this.range.set(range);
+  public onCharClick(click: BaseTextCharClick): void {
+    this.lastClick.set(click.node);
+  }
+
+  public selectFirstLine(): void {
+    const ids: number[] = [];
+    for (const node of this.nodes()) {
+      if (node.data === '\n') {
+        break;
+      }
+      ids.push(node.id);
+    }
+    this.selectedIds.set(ids);
   }
 }

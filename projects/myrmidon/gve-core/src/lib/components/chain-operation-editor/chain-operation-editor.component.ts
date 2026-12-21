@@ -46,6 +46,7 @@ import { DialogService } from '@myrmidon/ngx-mat-tools';
 
 // local
 import {
+  BaseTextRange,
   CharChainOperation,
   CharNode,
   OperationFeature,
@@ -66,7 +67,6 @@ import {
   FeaturePropMap,
   FeatureValueSvgMap,
 } from '../feature-editor/feature-editor.component';
-import { BaseTextRange } from '../base-text-view/base-text-view.component';
 import {
   TextPeepholeComponent,
   OpTextRange,

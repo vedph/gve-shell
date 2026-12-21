@@ -52,7 +52,8 @@
           [text]="form.baseText().value()"
           [hasLineNumber]="true"
           [maxHeight]="textMaxHeight()"
-          (rangePick)="onRangePick($event)"
+          ariaLabel="base text"
+          (selectionChange)="onRangePick($event.range)"
         />
       </mat-expansion-panel>
     </mat-tab>
