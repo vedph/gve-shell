@@ -213,8 +213,8 @@ importers:
         specifier: ^21.0.0
         version: 21.0.0(@angular/cdk@22.3.4(@angular/common@22.3.4(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(@angular/forms@22.3.4(@angular/common@22.3.4(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(@angular/platform-browser@22.3.4(@angular/common@22.3.4(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2)))(rxjs@7.8.2))(@angular/platform-browser@22.3.4(@angular/common@22.3.4(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2)))(rxjs@7.8.2))(@angular/common@22.3.4(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(monaco-editor@0.47.0)
       '@myrmidon/cadmus-text-segment':
-        specifier: ^0.0.4
-        version: 0.0.4(6fda3e723a39514821c252afe89cf0c6)
+        specifier: ^0.0.5
+        version: 0.0.5(6fda3e723a39514821c252afe89cf0c6)
       '@myrmidon/gve-snapshot-rendition':
         specifier: ^2.0.11
         version: 2.0.11
@@ -1005,8 +1005,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@myrmidon/cadmus-text-segment@0.0.4':
-    resolution: {integrity: sha512-7zrPrCGjudliMVXRSdqHoOssVIzPbDgBrNiN8eJ0IZd83KIMV8XssROZFxC6rENEmVt9jmLB1xMbYOq4Gjtg+g==}
+  '@myrmidon/cadmus-text-segment@0.0.5':
+    resolution: {integrity: sha512-br8ryIk46ZyAQWweD8+pE2CQphQxp9ANjMg7JBsSP10nP2P5vE/YQ267sEK6CmlzQ5sbXhJiNJ7LdZwSvDl2ag==}
     peerDependencies:
       '@angular/cdk': ^22.2.0
       '@angular/common': ^22.2.0
@@ -5081,7 +5081,7 @@ snapshots:
   '@msgpackr-extract/msgpackr-extract-win32-x64@3.0.4':
     optional: true
 
-  '@myrmidon/cadmus-text-segment@0.0.4(6fda3e723a39514821c252afe89cf0c6)':
+  '@myrmidon/cadmus-text-segment@0.0.5(6fda3e723a39514821c252afe89cf0c6)':
     dependencies:
       '@angular/cdk': 22.3.4(@angular/common@22.3.4(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(@angular/forms@22.3.4(@angular/common@22.3.4(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(@angular/platform-browser@22.3.4(@angular/common@22.3.4(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2)))(rxjs@7.8.2))(@angular/platform-browser@22.3.4(@angular/common@22.3.4(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2)))(rxjs@7.8.2)
       '@angular/common': 22.3.4(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(rxjs@7.8.2)
