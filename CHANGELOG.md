@@ -1,6 +1,6 @@
 # History
 
-## Unreleased
+## 8.2.0
 
 ### Upgrading consumers
 
