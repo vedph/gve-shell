@@ -1,512 +1,23 @@
-<div>
-  <mat-tab-group>
-    <!-- text -->
-    <mat-tab>
-      <ng-template mat-tab-label>
-        <mat-icon>article</mat-icon> <span class="label">text</span>
-      </ng-template>
-      <mat-expansion-panel
-        [expanded]="baseTextExpanded()"
-        (opened)="baseTextExpanded.set(true)"
-        (closed)="baseTextExpanded.set(false)"
-      >
-        <mat-expansion-panel-header>
-          <mat-panel-title> base text </mat-panel-title>
-          @if (!form.baseText().value().length) {
-            <mat-panel-description>empty: enter it to start</mat-panel-description>
-          }
-        </mat-expansion-panel-header>
-        <!-- base text -->
-        <div class="form-row">
-          <button
-            type="button"
-            mat-flat-button
-            color="mat-warn"
-            matTooltip="Enter base text"
-            (click)="inputBaseText()"
-            [disabled]="busy()"
-          >
-            <mat-icon>edit</mat-icon> base text
-          </button>
-          <!-- copy base text -->
-          <button
-            type="button"
-            mat-icon-button
-            matTooltip="Copy base text to clipboard"
-            aria-label="Copy base text to clipboard"
-            [disabled]="!form.baseText().value().length"
-            (click)="copyBaseText()"
-          >
-            <mat-icon>content_copy</mat-icon>
-          </button>
-
-          @if (textRange()) {
-            <span id="text-range"
-              >{{ textRange()!.at }}×{{ textRange()!.run }}</span
-            >
-          }
-        </div>
-
-        <!-- text characters -->
-        <gve-base-text-view
-          [text]="form.baseText().value()"
-          [hasLineNumber]="true"
-          [maxHeight]="textMaxHeight()"
-          ariaLabel="base text"
-          (selectionChange)="onRangePick($event.range)"
-        />
-      </mat-expansion-panel>
-    </mat-tab>
-
-    <!-- operations -->
-    <mat-tab>
-      <ng-template mat-tab-label>
-        <mat-icon>edit</mat-icon> <span class="label">operations</span>
-      </ng-template>
-
-      <div id="snapshot-container">
-        <div id="general">
-          <div class="form-row">
-            <!-- feat details -->
-            <mat-slide-toggle
-              [formField]="options.featDetails"
-              matTooltip="Toggle feature details"
-              >feat. details</mat-slide-toggle
-            >
-            <!-- auto run on edit -->
-            <mat-slide-toggle
-              [formField]="options.autoRun"
-              matTooltip="Auto-run operations on edit"
-              >auto-run</mat-slide-toggle
-            >
-
-            <div class="form-row right">
-              <!-- copy ops DSL -->
-              <button
-                type="button"
-                mat-icon-button
-                matTooltip="Copy operations as DSL to clipboard"
-                [disabled]="!form.operations().value().length || busy()"
-                (click)="copyOperationsDsl()"
-                aria-label="Copy operations as DSL to clipboard"
-              >
-                <mat-icon class="mat-primary">content_copy</mat-icon>
-              </button>
-
-              <!-- copy base text and operations JSON -->
-              <button
-                type="button"
-                mat-icon-button
-                matTooltip="Copy text and operations as JSON to clipboard"
-                [disabled]="
-                  (!form.baseText().value() &&
-                    !form.operations().value().length) ||
-                  busy()
-                "
-                (click)="copyOperationsJson()"
-                aria-label="Copy text and operations as JSON to clipboard"
-              >
-                <mat-icon>copy_all</mat-icon>
-              </button>
-
-              <!-- remove ops -->
-              <button
-                type="button"
-                class="mat-warn"
-                mat-flat-button
-                matTooltip="Remove all the operations"
-                [disabled]="!form.operations().value().length || busy()"
-                (click)="clearOperations()"
-              >
-                <mat-icon>delete_forever</mat-icon> clear
-              </button>
-
-              <!-- batch add ops -->
-              <button
-                type="button"
-                mat-flat-button
-                matTooltip="Add a batch of operations"
-                class="mat-primary"
-                [disabled]="busy()"
-                (click)="parseOperations()"
-              >
-                <mat-icon>post_add</mat-icon> batch
-              </button>
-
-              <!-- edit operations feats/sources -->
-              <div>
-                <mat-form-field>
-                  <mat-label>operations (e.g. 2, 5-7, 9)</mat-label>
-                  <input
-                    matInput
-                    [formField]="editFeatsForm.editFeatsRange"
-                    (keydown.enter)="onRangeEnter($event)"
-                  />
-                  @if (
-                    editFeatsForm.editFeatsRange().getError('required') &&
-                    (editFeatsForm.editFeatsRange().dirty() ||
-                      editFeatsForm.editFeatsRange().touched())
-                  ) {
-                    <mat-error>range required</mat-error>
-                  }
-                  @if (
-                    editFeatsForm.editFeatsRange().getError('pattern') &&
-                    (editFeatsForm.editFeatsRange().dirty() ||
-                      editFeatsForm.editFeatsRange().touched())
-                  ) {
-                    <mat-error>invalid range (use e.g. 2, 5-7, 9)</mat-error>
-                  }
-                  <button
-                    type="button"
-                    matIconButton
-                    matSuffix
-                    matTooltip="Edit sources for range"
-                    (click)="editOperationSources()"
-                    aria-label="Edit sources for range"
-                  >
-                    <mat-icon>people</mat-icon>
-                  </button>
-                  <button
-                    type="button"
-                    matIconButton
-                    matSuffix
-                    matTooltip="Edit features for range"
-                    (click)="editOperationsFeats()"
-                    aria-label="Edit features for range"
-                  >
-                    <mat-icon>edit_note</mat-icon>
-                  </button>
-                </mat-form-field>
-              </div>
-
-              <!-- run all ops -->
-              <button
-                type="button"
-                mat-stroked-button
-                [disabled]="!form.operations().value().length"
-                (click)="runToLast()"
-                [matTooltip]="'Run all operations (' + shortcuts.runAll.label + ')'"
-                [attr.aria-keyshortcuts]="shortcuts.runAll.label"
-              >
-                <mat-icon>play_arrow</mat-icon> run
-              </button>
-
-              <!-- add op -->
-              <button
-                type="button"
-                mat-flat-button
-                class="mat-primary"
-                [disabled]="busy() || !form.baseText().value().length"
-                (click)="editNewOperation()"
-                [matTooltip]="'Add a new operation (' + shortcuts.newOperation.label + ')'"
-                [attr.aria-keyshortcuts]="shortcuts.newOperation.label"
-              >
-                <mat-icon>add_circle</mat-icon> operation
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- feature set editor -->
-        @if (operationFeats() !== undefined) {
-          <mat-expansion-panel #featsEditorPanel [expanded]="true">
-            <mat-expansion-panel-header>
-              <mat-panel-title>
-                Features of {{ batchRangeLabel() }}
-              </mat-panel-title>
-            </mat-expansion-panel-header>
-            <fieldset>
-              <gve-feature-set-editor
-                [batchMode]="true"
-                [features]="operationFeats() || []"
-                [isVar]="true"
-                [featNames]="$safeNavigationMigration(featureDefs()?.names)"
-                [featValues]="$safeNavigationMigration(featureDefs()?.values)"
-                [featProps]="$safeNavigationMigration(featureDefs()?.props)"
-                [featValueSvgs]="$safeNavigationMigration(featureDefs()?.valueSvgs)"
-                [svgValueSize]="svgValueSize()"
-                [svgValueViewMode]="svgValueViewMode()"
-                [multiValuedFeatureIds]="multiValuedFeatureIds()"
-                (close)="closeOperationFeats()"
-                (featuresChange)="saveOperationsFeats($event)"
-              />
-            </fieldset>
-          </mat-expansion-panel>
-        }
-
-        <!-- operation source editor -->
-        @if (batchForSource() && batchOpNumbers()?.length) {
-          <mat-expansion-panel #sourcesEditorPanel [expanded]="true">
-            <mat-expansion-panel-header>
-              <mat-panel-title>
-                Sources of {{ batchRangeLabel() }}
-              </mat-panel-title>
-            </mat-expansion-panel-header>
-            <fieldset>
-              <gve-operation-source-editor
-                [ids]="sourceIds()"
-                [types]="sourceTypes()"
-                (sourceCancel)="closeOperationSources()"
-                (sourceChange)="saveOperationSources($event)"
-              />
-            </fieldset>
-          </mat-expansion-panel>
-        }
-
-        <!-- operation editor -->
-        @if (editedOp()) {
-          <mat-expansion-panel
-            #operationEditorPanel
-            [expanded]="editedOp()"
-            [disabled]="!editedOp()"
-          >
-            <mat-expansion-panel-header>
-              <mat-panel-title
-                >operation {{ editedOpIndex() + 1 }}:
-                {{ editedOp()?.id }}</mat-panel-title
-              >
-            </mat-expansion-panel-header>
-            <fieldset>
-              <gve-chain-operation-editor
-                [featureDefs]="featureDefs()"
-                [svgValueSize]="svgValueSize()"
-                [svgValueViewMode]="svgValueViewMode()"
-                [multiValuedFeatureIds]="multiValuedFeatureIds()"
-                [hidePreview]="editedOpIndex() === -1"
-                [operation]="editedOp()"
-                [rangePatch]="editedOpRangePatch()"
-                [snapshot]="{
-                  text: form.baseText().value(),
-                  operations: form.operations().value()
-                }"
-                [precedingText]="editedOpPrecedingText()"
-                [sourceIds]="sourceIds()"
-                [sourceTypes]="sourceTypes()"
-                [peepholeWindowWidth]="peepholeWindowWidth()"
-                [operationOrdinal]="editedOpIndex() + 1"
-                [operationCount]="form.operations().value().length"
-                (operationCancel)="onOperationCancel()"
-                (operationChange)="onOperationChange($event)"
-                (operationPreview)="onOperationPreview($event)"
-                (operationOrdinalRequest)="editOperation($event - 1)"
-              />
-            </fieldset>
-          </mat-expansion-panel>
-        }
-
-        <!-- ops -->
-        <div
-          id="ops"
-          [style.max-height]="opListMaxHeight()"
-          [style.overflow-y]="opListMaxHeight() ? 'auto' : null"
-        >
-          <!-- operations list -->
-          @if (form.operations().value().length) {
-            <table id="list">
-              <thead>
-                <tr>
-                  <th>nr.</th>
-                  <th></th>
-                  <th>ID</th>
-                  <th>type</th>
-                  <th>at</th>
-                  <th>run</th>
-                  <th>value</th>
-                  @if (!options.featDetails().value()) {
-                    <th>itag</th>
-                    <th>otag</th>
-                  }
-                  <th>gid</th>
-                  <th>feats</th>
-                  <th>src</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (
-                  operation of form.operations().value();
-                  track operation.id;
-                  let index = $index
-                ) {
-                  <tr
-                    [class.selected]="operation.id === editedOp()?.id"
-                    [class.feat-editing]="batchOpNumbers()?.includes(index + 1)"
-                  >
-                    <td class="fit-width">{{ index + 1 }}.</td>
-                    <td class="fit-width">
-                      <!-- edit -->
-                      <button
-                        type="button"
-                        mat-icon-button
-                        class="mat-primary"
-                        (click)="editOperation(index)"
-                        matTooltip="Edit operation"
-                        aria-label="Edit operation"
-                      >
-                        <mat-icon>edit</mat-icon>
-                      </button>
-                      <!-- delete -->
-                      <button
-                        type="button"
-                        mat-icon-button
-                        class="mat-warn"
-                        (click)="deleteOperation(index)"
-                        matTooltip="Delete operation"
-                        aria-label="Delete operation"
-                      >
-                        <mat-icon class="mat-warn">delete</mat-icon>
-                      </button>
-                      <!-- run to -->
-                      <button
-                        type="button"
-                        mat-icon-button
-                        class="mat-accent"
-                        (click)="runTo(index)"
-                        matTooltip="Run to this operation"
-                        aria-label="Run to this operation"
-                      >
-                        <mat-icon class="mat-accent">subscriptions</mat-icon>
-                      </button>
-                      <!-- duplicate -->
-                      <button
-                        type="button"
-                        mat-icon-button
-                        (click)="duplicateOperation(index)"
-                        matTooltip="Duplicate operation"
-                        aria-label="Duplicate operation"
-                      >
-                        <mat-icon>control_point_duplicate</mat-icon>
-                      </button>
-                      <!-- move up -->
-                      <button
-                        type="button"
-                        mat-icon-button
-                        (click)="moveOperationUp(index)"
-                        matTooltip="Move operation up"
-                        [disabled]="index === 0"
-                        aria-label="Move operation up"
-                      >
-                        <mat-icon>arrow_circle_up</mat-icon>
-                      </button>
-                      <!-- move down -->
-                      <button
-                        type="button"
-                        mat-icon-button
-                        (click)="moveOperationDown(index)"
-                        matTooltip="Move operation down"
-                        [disabled]="
-                          index === form.operations().value().length - 1
-                        "
-                        aria-label="Move operation down"
-                      >
-                        <mat-icon>arrow_circle_down</mat-icon>
-                      </button>
-                    </td>
-                    <td class="fit-width">{{ operation.id }}</td>
-                    <td class="fit-width">{{ operation.type | flatLookup: opTypeMap }}</td>
-                    <td class="fit-width">{{ operation.at }}</td>
-                    <td class="fit-width">{{ operation.run }}</td>
-                    <td class="fit-width">{{ operation.value }}</td>
-                    @if (!options.featDetails().value()) {
-                      <td class="fit-width">{{ operation.inputTag }}</td>
-                      <td class="fit-width">{{ operation.outputTag }}</td>
-                    }
-                    <td class="fit-width">{{ operation.groupId }}</td>
-                    <td>
-                      @if (operation.features?.length) {
-                        @if (options.featDetails().value()) {
-                          <div class="form-row">
-                            @for (
-                              feat of operation.features;
-                              track $index;
-                              let i = $index
-                            ) {
-                              <div class="feature">
-                                <span class="fname">{{
-                                  feat.name
-                                    | flatLookup
-                                      : $safeNavigationMigration(
-                                          featureDefs()?.names
-                                        )
-                                      : "id"
-                                      : "label"
-                                }}</span
-                                >=<span class="fvalue">{{
-                                  feat.value
-                                    | flatLookup
-                                      : $safeNavigationMigration(
-                                          featureDefs()?.values?.[feat.name]
-                                        )
-                                      : "id"
-                                      : "label"
-                                }}</span>
-                              </div>
-                            }
-                          </div>
-                        } @else {
-                          <!-- version badge -->
-                          @if (
-                            operation.features.some(f => f.name === 'version')
-                          ) {
-                            <span
-                              matBadge="{{ operation.features.find(f => f.name === 'version')?.value }}"
-                              matBadgeOverlap="false"
-                              >{{ operation.features.length }}</span
-                            >
-                          }
-                        }
-                      }
-                    </td>
-                    <td
-                      class="fit-width"
-                      [matTooltip]="
-                        operation.sources?.length
-                          ? sourcesTooltip(operation.sources)
-                          : ''
-                      "
-                    >
-                      {{ operation.sources?.length || "" }}
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          }
-        </div>
-      </div>
-    </mat-tab>
-  </mat-tab-group>
-
-  <!-- progress -->
-  <div class="margin-bottom">
-    @if (busy()) {
-      <mat-progress-bar mode="indeterminate" />
-    }
-  </div>
-
-  <!-- result -->
-  @if (result()) {
-    <fieldset id="result">
-      <legend>result</legend>
-      <gve-chain-result-view
-        [result]="result()!"
-        [initialStepIndex]="initialStepIndex()"
-        [disabledRangePick]="editedOp() ? false : true"
-        (stepPick)="onStepPick($event)"
-        (rangePick)="onRangePick($event, true)"
-      />
-    </fieldset>
+<!-- toolbar -->
+<div class="progress">
+  @if (busy()) {
+    <mat-progress-bar mode="indeterminate" aria-label="running operations" />
   }
-
-  <!-- snapshot view -->
-  @if (result()) {
-    <div id="preview">
-      <gve-snapshot-rendition #rendition class="rendition">
-      </gve-snapshot-rendition>
-    </div>
-  }
-
-  <!--buttons -->
-  <div class="form-row-center">
+</div>
+<div class="toolbar" role="toolbar" aria-label="snapshot editor">
+  <div class="toolbar-buttons">
+    <!-- maximize -->
+    <button
+      type="button"
+      mat-icon-button
+      [matTooltip]="maximized() ? 'Restore editor size' : 'Maximize editor'"
+      [attr.aria-label]="maximized() ? 'Restore editor size' : 'Maximize editor'"
+      [attr.aria-pressed]="maximized()"
+      (click)="toggleMaximized()"
+    >
+      <mat-icon>{{ maximized() ? "close_fullscreen" : "open_in_full" }}</mat-icon>
+    </button>
+    <!-- close -->
     <button
       type="button"
       class="mat-warn"
@@ -518,6 +29,7 @@
       <mat-icon>clear</mat-icon>
       close
     </button>
+    <!-- save -->
     @if (!noSave()) {
       <button
         type="button"
@@ -533,3 +45,542 @@
     }
   </div>
 </div>
+
+<gve-splitter
+  class="main-split"
+  direction="rows"
+  [defaultSize]="55"
+  storageKey="gve-snapshot-editor.main"
+  ariaLabel="Resize editor and rendition"
+>
+  <!-- editors -->
+  <div splitFirst class="editors-pane">
+    <mat-tab-group
+      class="editor-tabs"
+      [selectedIndex]="activeEditorIndex()"
+      (selectedIndexChange)="onEditorTabChange($event)"
+      [preserveContent]="true"
+      mat-stretch-tabs="false"
+      animationDuration="0ms"
+    >
+      <!-- simple editor -->
+      <mat-tab>
+        <ng-template mat-tab-label>
+          <mat-icon>notes</mat-icon> <span class="label">simple</span>
+        </ng-template>
+        <div class="editor-body">
+          <p class="placeholder">The simple editor is not yet available.</p>
+        </div>
+      </mat-tab>
+
+      <!-- advanced editor -->
+      <mat-tab>
+        <ng-template mat-tab-label>
+          <mat-icon>tune</mat-icon> <span class="label">advanced</span>
+        </ng-template>
+        <div class="editor-body advanced">
+          <mat-tab-group class="advanced-tabs">
+            <!-- text -->
+            <mat-tab>
+              <ng-template mat-tab-label>
+                <mat-icon>article</mat-icon> <span class="label">text</span>
+              </ng-template>
+              <mat-expansion-panel
+                [expanded]="baseTextExpanded()"
+                (opened)="baseTextExpanded.set(true)"
+                (closed)="baseTextExpanded.set(false)"
+              >
+                <mat-expansion-panel-header>
+                  <mat-panel-title> base text </mat-panel-title>
+                  @if (!form.baseText().value().length) {
+                    <mat-panel-description>empty: enter it to start</mat-panel-description>
+                  }
+                </mat-expansion-panel-header>
+                <!-- base text -->
+                <div class="form-row">
+                  <button
+                    type="button"
+                    mat-flat-button
+                    color="mat-warn"
+                    matTooltip="Enter base text"
+                    (click)="inputBaseText()"
+                    [disabled]="busy()"
+                  >
+                    <mat-icon>edit</mat-icon> base text
+                  </button>
+                  <!-- copy base text -->
+                  <button
+                    type="button"
+                    mat-icon-button
+                    matTooltip="Copy base text to clipboard"
+                    aria-label="Copy base text to clipboard"
+                    [disabled]="!form.baseText().value().length"
+                    (click)="copyBaseText()"
+                  >
+                    <mat-icon>content_copy</mat-icon>
+                  </button>
+
+                  @if (textRange()) {
+                    <span id="text-range"
+                      >{{ textRange()!.at }}×{{ textRange()!.run }}</span
+                    >
+                  }
+                </div>
+
+                <!-- text characters -->
+                <gve-base-text-view
+                  [text]="form.baseText().value()"
+                  [hasLineNumber]="true"
+                  [maxHeight]="textMaxHeight()"
+                  ariaLabel="base text"
+                  (selectionChange)="onRangePick($event.range)"
+                />
+              </mat-expansion-panel>
+            </mat-tab>
+
+            <!-- operations -->
+            <mat-tab>
+              <ng-template mat-tab-label>
+                <mat-icon>edit</mat-icon> <span class="label">operations</span>
+              </ng-template>
+
+              <div id="snapshot-container">
+                <div id="general">
+                  <div class="form-row">
+                    <!-- feat details -->
+                    <mat-slide-toggle
+                      [formField]="options.featDetails"
+                      matTooltip="Toggle feature details"
+                      >feat. details</mat-slide-toggle
+                    >
+                    <!-- auto run on edit -->
+                    <mat-slide-toggle
+                      [formField]="options.autoRun"
+                      matTooltip="Auto-run operations on edit"
+                      >auto-run</mat-slide-toggle
+                    >
+
+                    <div class="form-row right">
+                      <!-- copy ops DSL -->
+                      <button
+                        type="button"
+                        mat-icon-button
+                        matTooltip="Copy operations as DSL to clipboard"
+                        [disabled]="!form.operations().value().length || busy()"
+                        (click)="copyOperationsDsl()"
+                        aria-label="Copy operations as DSL to clipboard"
+                      >
+                        <mat-icon class="mat-primary">content_copy</mat-icon>
+                      </button>
+
+                      <!-- copy base text and operations JSON -->
+                      <button
+                        type="button"
+                        mat-icon-button
+                        matTooltip="Copy text and operations as JSON to clipboard"
+                        [disabled]="
+                          (!form.baseText().value() &&
+                            !form.operations().value().length) ||
+                          busy()
+                        "
+                        (click)="copyOperationsJson()"
+                        aria-label="Copy text and operations as JSON to clipboard"
+                      >
+                        <mat-icon>copy_all</mat-icon>
+                      </button>
+
+                      <!-- remove ops -->
+                      <button
+                        type="button"
+                        class="mat-warn"
+                        mat-flat-button
+                        matTooltip="Remove all the operations"
+                        [disabled]="!form.operations().value().length || busy()"
+                        (click)="clearOperations()"
+                      >
+                        <mat-icon>delete_forever</mat-icon> clear
+                      </button>
+
+                      <!-- batch add ops -->
+                      <button
+                        type="button"
+                        mat-flat-button
+                        matTooltip="Add a batch of operations"
+                        class="mat-primary"
+                        [disabled]="busy()"
+                        (click)="parseOperations()"
+                      >
+                        <mat-icon>post_add</mat-icon> batch
+                      </button>
+
+                      <!-- edit operations feats/sources -->
+                      <div>
+                        <mat-form-field>
+                          <mat-label>operations (e.g. 2, 5-7, 9)</mat-label>
+                          <input
+                            matInput
+                            [formField]="editFeatsForm.editFeatsRange"
+                            (keydown.enter)="onRangeEnter($event)"
+                          />
+                          @if (
+                            editFeatsForm.editFeatsRange().getError('required') &&
+                            (editFeatsForm.editFeatsRange().dirty() ||
+                              editFeatsForm.editFeatsRange().touched())
+                          ) {
+                            <mat-error>range required</mat-error>
+                          }
+                          @if (
+                            editFeatsForm.editFeatsRange().getError('pattern') &&
+                            (editFeatsForm.editFeatsRange().dirty() ||
+                              editFeatsForm.editFeatsRange().touched())
+                          ) {
+                            <mat-error>invalid range (use e.g. 2, 5-7, 9)</mat-error>
+                          }
+                          <button
+                            type="button"
+                            matIconButton
+                            matSuffix
+                            matTooltip="Edit sources for range"
+                            (click)="editOperationSources()"
+                            aria-label="Edit sources for range"
+                          >
+                            <mat-icon>people</mat-icon>
+                          </button>
+                          <button
+                            type="button"
+                            matIconButton
+                            matSuffix
+                            matTooltip="Edit features for range"
+                            (click)="editOperationsFeats()"
+                            aria-label="Edit features for range"
+                          >
+                            <mat-icon>edit_note</mat-icon>
+                          </button>
+                        </mat-form-field>
+                      </div>
+
+                      <!-- run all ops -->
+                      <button
+                        type="button"
+                        mat-stroked-button
+                        [disabled]="!form.operations().value().length"
+                        (click)="runToLast()"
+                        [matTooltip]="'Run all operations (' + shortcuts.runAll.label + ')'"
+                        [attr.aria-keyshortcuts]="shortcuts.runAll.label"
+                      >
+                        <mat-icon>play_arrow</mat-icon> run
+                      </button>
+
+                      <!-- add op -->
+                      <button
+                        type="button"
+                        mat-flat-button
+                        class="mat-primary"
+                        [disabled]="busy() || !form.baseText().value().length"
+                        (click)="editNewOperation()"
+                        [matTooltip]="'Add a new operation (' + shortcuts.newOperation.label + ')'"
+                        [attr.aria-keyshortcuts]="shortcuts.newOperation.label"
+                      >
+                        <mat-icon>add_circle</mat-icon> operation
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- feature set editor -->
+                @if (operationFeats() !== undefined) {
+                  <mat-expansion-panel #featsEditorPanel [expanded]="true">
+                    <mat-expansion-panel-header>
+                      <mat-panel-title>
+                        Features of {{ batchRangeLabel() }}
+                      </mat-panel-title>
+                    </mat-expansion-panel-header>
+                    <fieldset>
+                      <gve-feature-set-editor
+                        [batchMode]="true"
+                        [features]="operationFeats() || []"
+                        [isVar]="true"
+                        [featNames]="$safeNavigationMigration(featureDefs()?.names)"
+                        [featValues]="$safeNavigationMigration(featureDefs()?.values)"
+                        [featProps]="$safeNavigationMigration(featureDefs()?.props)"
+                        [featValueSvgs]="$safeNavigationMigration(featureDefs()?.valueSvgs)"
+                        [svgValueSize]="svgValueSize()"
+                        [svgValueViewMode]="svgValueViewMode()"
+                        [multiValuedFeatureIds]="multiValuedFeatureIds()"
+                        (close)="closeOperationFeats()"
+                        (featuresChange)="saveOperationsFeats($event)"
+                      />
+                    </fieldset>
+                  </mat-expansion-panel>
+                }
+
+                <!-- operation source editor -->
+                @if (batchForSource() && batchOpNumbers()?.length) {
+                  <mat-expansion-panel #sourcesEditorPanel [expanded]="true">
+                    <mat-expansion-panel-header>
+                      <mat-panel-title>
+                        Sources of {{ batchRangeLabel() }}
+                      </mat-panel-title>
+                    </mat-expansion-panel-header>
+                    <fieldset>
+                      <gve-operation-source-editor
+                        [ids]="sourceIds()"
+                        [types]="sourceTypes()"
+                        (sourceCancel)="closeOperationSources()"
+                        (sourceChange)="saveOperationSources($event)"
+                      />
+                    </fieldset>
+                  </mat-expansion-panel>
+                }
+
+                <!-- operation editor -->
+                @if (editedOp()) {
+                  <mat-expansion-panel
+                    #operationEditorPanel
+                    [expanded]="editedOp()"
+                    [disabled]="!editedOp()"
+                  >
+                    <mat-expansion-panel-header>
+                      <mat-panel-title
+                        >operation {{ editedOpIndex() + 1 }}:
+                        {{ editedOp()?.id }}</mat-panel-title
+                      >
+                    </mat-expansion-panel-header>
+                    <fieldset>
+                      <gve-chain-operation-editor
+                        [featureDefs]="featureDefs()"
+                        [svgValueSize]="svgValueSize()"
+                        [svgValueViewMode]="svgValueViewMode()"
+                        [multiValuedFeatureIds]="multiValuedFeatureIds()"
+                        [hidePreview]="editedOpIndex() === -1"
+                        [operation]="editedOp()"
+                        [rangePatch]="editedOpRangePatch()"
+                        [snapshot]="{
+                          text: form.baseText().value(),
+                          operations: form.operations().value()
+                        }"
+                        [precedingText]="editedOpPrecedingText()"
+                        [sourceIds]="sourceIds()"
+                        [sourceTypes]="sourceTypes()"
+                        [peepholeWindowWidth]="peepholeWindowWidth()"
+                        [operationOrdinal]="editedOpIndex() + 1"
+                        [operationCount]="form.operations().value().length"
+                        (operationCancel)="onOperationCancel()"
+                        (operationChange)="onOperationChange($event)"
+                        (operationPreview)="onOperationPreview($event)"
+                        (operationOrdinalRequest)="editOperation($event - 1)"
+                      />
+                    </fieldset>
+                  </mat-expansion-panel>
+                }
+
+                <!-- ops -->
+                <div
+                  id="ops"
+                  [style.max-height]="opListMaxHeight()"
+                  [style.overflow-y]="opListMaxHeight() ? 'auto' : null"
+                >
+                  <!-- operations list -->
+                  @if (form.operations().value().length) {
+                    <table id="list">
+                      <thead>
+                        <tr>
+                          <th>nr.</th>
+                          <th><span class="visually-hidden">actions</span></th>
+                          <th>ID</th>
+                          <th>type</th>
+                          <th>at</th>
+                          <th>run</th>
+                          <th>value</th>
+                          @if (!options.featDetails().value()) {
+                            <th>itag</th>
+                            <th>otag</th>
+                          }
+                          <th>gid</th>
+                          <th>feats</th>
+                          <th>src</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (
+                          operation of form.operations().value();
+                          track operation.id;
+                          let index = $index
+                        ) {
+                          <tr
+                            [class.selected]="operation.id === editedOp()?.id"
+                            [class.feat-editing]="batchOpNumbers()?.includes(index + 1)"
+                          >
+                            <td class="fit-width">{{ index + 1 }}.</td>
+                            <td class="fit-width">
+                              <!-- edit -->
+                              <button
+                                type="button"
+                                mat-icon-button
+                                class="mat-primary"
+                                (click)="editOperation(index)"
+                                matTooltip="Edit operation"
+                                aria-label="Edit operation"
+                              >
+                                <mat-icon>edit</mat-icon>
+                              </button>
+                              <!-- delete -->
+                              <button
+                                type="button"
+                                mat-icon-button
+                                class="mat-warn"
+                                (click)="deleteOperation(index)"
+                                matTooltip="Delete operation"
+                                aria-label="Delete operation"
+                              >
+                                <mat-icon class="mat-warn">delete</mat-icon>
+                              </button>
+                              <!-- run to -->
+                              <button
+                                type="button"
+                                mat-icon-button
+                                class="mat-accent"
+                                (click)="runTo(index)"
+                                matTooltip="Run to this operation"
+                                aria-label="Run to this operation"
+                              >
+                                <mat-icon class="mat-accent">subscriptions</mat-icon>
+                              </button>
+                              <!-- duplicate -->
+                              <button
+                                type="button"
+                                mat-icon-button
+                                (click)="duplicateOperation(index)"
+                                matTooltip="Duplicate operation"
+                                aria-label="Duplicate operation"
+                              >
+                                <mat-icon>control_point_duplicate</mat-icon>
+                              </button>
+                              <!-- move up -->
+                              <button
+                                type="button"
+                                mat-icon-button
+                                (click)="moveOperationUp(index)"
+                                matTooltip="Move operation up"
+                                [disabled]="index === 0"
+                                aria-label="Move operation up"
+                              >
+                                <mat-icon>arrow_circle_up</mat-icon>
+                              </button>
+                              <!-- move down -->
+                              <button
+                                type="button"
+                                mat-icon-button
+                                (click)="moveOperationDown(index)"
+                                matTooltip="Move operation down"
+                                [disabled]="
+                                  index === form.operations().value().length - 1
+                                "
+                                aria-label="Move operation down"
+                              >
+                                <mat-icon>arrow_circle_down</mat-icon>
+                              </button>
+                            </td>
+                            <td class="fit-width">{{ operation.id }}</td>
+                            <td class="fit-width">{{ operation.type | flatLookup: opTypeMap }}</td>
+                            <td class="fit-width">{{ operation.at }}</td>
+                            <td class="fit-width">{{ operation.run }}</td>
+                            <td class="fit-width">{{ operation.value }}</td>
+                            @if (!options.featDetails().value()) {
+                              <td class="fit-width">{{ operation.inputTag }}</td>
+                              <td class="fit-width">{{ operation.outputTag }}</td>
+                            }
+                            <td class="fit-width">{{ operation.groupId }}</td>
+                            <td>
+                              @if (operation.features?.length) {
+                                @if (options.featDetails().value()) {
+                                  <div class="form-row">
+                                    @for (
+                                      feat of operation.features;
+                                      track $index;
+                                      let i = $index
+                                    ) {
+                                      <div class="feature">
+                                        <span class="fname">{{
+                                          feat.name
+                                            | flatLookup
+                                              : $safeNavigationMigration(
+                                                  featureDefs()?.names
+                                                )
+                                              : "id"
+                                              : "label"
+                                        }}</span
+                                        >=<span class="fvalue">{{
+                                          feat.value
+                                            | flatLookup
+                                              : $safeNavigationMigration(
+                                                  featureDefs()?.values?.[feat.name]
+                                                )
+                                              : "id"
+                                              : "label"
+                                        }}</span>
+                                      </div>
+                                    }
+                                  </div>
+                                } @else {
+                                  <!-- version badge -->
+                                  @if (
+                                    operation.features.some(f => f.name === 'version')
+                                  ) {
+                                    <span
+                                      matBadge="{{ operation.features.find(f => f.name === 'version')?.value }}"
+                                      matBadgeOverlap="false"
+                                      >{{ operation.features.length }}</span
+                                    >
+                                  }
+                                }
+                              }
+                            </td>
+                            <td
+                              class="fit-width"
+                              [matTooltip]="
+                                operation.sources?.length
+                                  ? sourcesTooltip(operation.sources)
+                                  : ''
+                              "
+                            >
+                              {{ operation.sources?.length || "" }}
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  }
+                </div>
+              </div>
+            </mat-tab>
+          </mat-tab-group>
+
+          <!-- result -->
+          @if (result()) {
+            <fieldset id="result">
+              <legend>result</legend>
+              <gve-chain-result-view
+                [result]="result()!"
+                [initialStepIndex]="initialStepIndex()"
+                [disabledRangePick]="editedOp() ? false : true"
+                (stepPick)="onStepPick($event)"
+                (rangePick)="onRangePick($event, true)"
+              />
+            </fieldset>
+          }
+        </div>
+      </mat-tab>
+    </mat-tab-group>
+  </div>
+
+  <!-- rendition, shared by the editors -->
+  <div splitSecond class="rendition-pane">
+    @if (result()) {
+      <gve-snapshot-rendition #rendition class="rendition">
+      </gve-snapshot-rendition>
+    } @else {
+      <p class="placeholder">Run the operations to see their rendition.</p>
+    }
+  </div>
+</gve-splitter>

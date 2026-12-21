@@ -1,5 +1,4 @@
 import {
-  ChangeDetectionStrategy,
   CUSTOM_ELEMENTS_SCHEMA,
   Component,
   computed,
@@ -38,8 +37,6 @@ import { MatTabLabel, MatTab, MatTabGroup } from '@angular/material/tabs';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatDialog } from '@angular/material/dialog';
 
-import { Subscription } from 'rxjs';
-
 import { customAlphabet } from 'nanoid';
 
 import { EnvService, FlatLookupPipe } from '@myrmidon/ngx-tools';
@@ -75,47 +72,26 @@ import {
   ResultWrapper,
   Snapshot,
 } from '../../models';
-import { GveBaseTextService } from '../../services/gve-base-text.service';
 import { MatBadge } from '@angular/material/badge';
 import { OperationSourceEditorComponent } from '../operation-source-editor/operation-source-editor.component';
-import { requiredArray } from '../../validators/signal-validators';
-import { getUnknownInputStepIndexes } from '../../utils/step-tags';
 import { SvgViewMode, SvgViewSize } from '../../utils/svg-data-uri';
 import {
   GVE_SHORTCUTS,
   isGveShortcut,
 } from '../../utils/keyboard-shortcuts';
-
-// default snapshot view title
-const VIEW_TITLE = 'preview';
+import { SplitterComponent } from '../splitter/splitter.component';
+import { SnapshotEditorStore } from './snapshot-editor-store';
 
 // suffix for IDs of SVG elements to be made transparent at first rendition
 const SVG_TRANSP_SUFFIX = '_t';
 
 /**
- * The editable shape behind the snapshot form.
+ * The editors available in the snapshot editor: `simple` edits the
+ * operations as text, `advanced` one by one in a form.
  */
-interface SnapshotControls {
-  baseText: CharNode[];
-  operations: CharChainOperation[];
-}
+export type SnapshotEditorMode = 'simple' | 'advanced';
 
-/**
- * Bound snapshot -> editable draft. Nodes and operations are deep-copied,
- * so that the form never tags the caller's objects with its identity
- * symbols (getSnapshot hands out clones again, which drop them).
- */
-function toDraft(snapshot: Snapshot | undefined): SnapshotControls {
-  if (!snapshot) {
-    return { baseText: [], operations: [] };
-  }
-  return {
-    baseText: Array.isArray(snapshot.text)
-      ? structuredClone(snapshot.text)
-      : GveBaseTextService.stringToBaseChars(snapshot.text),
-    operations: structuredClone(snapshot.operations),
-  };
-}
+const EDITOR_MODES: SnapshotEditorMode[] = ['simple', 'advanced'];
 
 /**
  * Get the ordinal numbers of the operations whose value or feature values
@@ -147,6 +123,14 @@ function countLines(text: CharNode[]): number {
  * A component to edit a text snapshot. This is the top level component in the GVE core
  * library.
  *
+ * Its layout has two panes, separated by a gutter which resizes them: the editors on
+ * top, and the rendition of the snapshot at the bottom. The editors are alternative
+ * ways of editing the same data, each in its own tab: `simple` edits all the
+ * operations as text, `advanced` edits them one by one in a form. Their data are
+ * shared via a `SnapshotEditorStore`, provided by this component, so users can freely
+ * switch between them; the single rendition is shared too. The toolbar can maximize
+ * the editor to fill the whole browser window.
+ *
  * - ▶️ `snapshot` (`Snapshot`): the snapshot to edit.
  * - ▶️ `batchOps` (`string`): the batch operations text to set for the editor.
  * - ▶️ `noSave` (`boolean`): true to disable saving.
@@ -161,6 +145,8 @@ function countLines(text: CharNode[]): number {
  * - ▶️ `renditionSettings` (`GveRenditionSettings`): settings for rendering the snapshot. These are passed to the snapshot rendition component.
  * - ▶️ `opListMaxHeight` (`string`): maximum height for the operations list (default 50vh), which scrolls vertically when longer.
  * - ▶️ `textMaxHeight` (`string`): maximum height for the base text in the text tab (default 50vh), which scrolls vertically when longer.
+ * - ▶️ `height` (`string`): the height of the editor, as a CSS value (default 85vh). The editor needs a definite height, which its panes fill; when maximized, it fills the browser window.
+ * - ▶️ `initialEditor` (`SnapshotEditorMode`): the editor to show first: `advanced` (default) or `simple`.
  *
  * Keyboard shortcuts: Alt+Shift+N adds a new operation (unless one is being edited), Alt+Shift+R runs all the operations.
  * - 🔥 `snapshotChange` (`Snapshot`): emitted when the user saves the edited snapshot.
@@ -191,15 +177,18 @@ function countLines(text: CharNode[]): number {
     MatSlideToggle,
     ChainOperationEditorComponent,
     ChainResultViewComponent,
+    SplitterComponent,
     BaseTextViewComponent,
     FeatureSetEditorComponent,
     OperationSourceEditorComponent,
     FlatLookupPipe,
   ],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [SnapshotEditorStore],
   host: {
     '(document:keydown)': 'onDocumentKeydown($event)',
+    '[class.maximized]': 'maximized()',
+    '[style.height]': 'maximized() ? null : height()',
   },
   templateUrl: './snapshot-editor.component.html',
   styleUrl: './snapshot-editor.component.css',
@@ -210,8 +199,6 @@ export class SnapshotEditorComponent {
   // true when the current result comes from a preview of the unsaved edits
   // of the edited operation
   private _previewRan = false;
-  private _stepPickFrozen?: boolean;
-  private _currentRunSubscription?: Subscription;
 
   /**
    * Reference to the snapshot rendition web component.
@@ -321,20 +308,53 @@ export class SnapshotEditorComponent {
   public readonly textMaxHeight = input<string | undefined>('50vh');
 
   /**
+   * The height of the editor, as a CSS value (default 85vh). The editor
+   * needs a definite height, which its panes fill. When maximized, the
+   * editor rather fills the browser window.
+   */
+  public readonly height = input<string>('85vh');
+
+  /**
+   * The editor to show first.
+   */
+  public readonly initialEditor = input<SnapshotEditorMode>('advanced');
+
+  /**
    * Emitted when the user cancels the snapshot editing.
    */
   public readonly snapshotCancel = output();
 
   /**
-   * The editable draft: base text and operations, rebuilt from the bound
-   * snapshot whenever it changes (including the echo of our own save: the
-   * snapshot is saved only with an explicit action).
+   * The state shared by the editors.
    */
-  private readonly _draft = linkedSignal(() => toDraft(this.snapshot()));
+  private readonly _store = inject(SnapshotEditorStore);
 
-  public readonly form = form(this._draft, (path) => {
-    requiredArray(path.baseText);
-  });
+  /**
+   * The form with the editable draft: base text and operations, rebuilt
+   * from the bound snapshot whenever it changes (including the echo of our
+   * own save: the snapshot is saved only with an explicit action). This is
+   * the form of the shared store.
+   */
+  public readonly form = this._store.form;
+
+  /**
+   * The active editor.
+   */
+  public readonly activeEditor = linkedSignal<SnapshotEditorMode>(() =>
+    this.initialEditor(),
+  );
+
+  /**
+   * The index of the active editor's tab.
+   */
+  public readonly activeEditorIndex = computed(() =>
+    EDITOR_MODES.indexOf(this.activeEditor()),
+  );
+
+  /**
+   * True when the editor is maximized to fill the browser window.
+   */
+  public readonly maximized = signal<boolean>(false);
 
   /**
    * View options: feature details, and auto-run operations on edit.
@@ -373,7 +393,10 @@ export class SnapshotEditorComponent {
     undefined,
   );
 
-  public readonly busy = signal<boolean>(false);
+  /**
+   * True while operations are being run (from the shared store).
+   */
+  public readonly busy = this._store.busy;
 
   public readonly opTypeMap = {
     0: 'replace',
@@ -386,8 +409,8 @@ export class SnapshotEditorComponent {
     7: 'annotate',
   };
 
-  // operations execution result
-  public readonly result = signal<CharChainResult | undefined>(undefined);
+  // operations execution result (from the shared store)
+  public readonly result = this._store.result;
   public readonly resultOperationId = signal<string | undefined>(undefined);
   public readonly initialStepIndex = signal<number>(-1);
 
@@ -442,12 +465,16 @@ export class SnapshotEditorComponent {
 
   private readonly _flatLookup = new FlatLookupPipe();
 
+  private readonly _host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly _api = inject(GveApiService);
   private readonly _dialog = inject(MatDialog);
   private readonly _dialogService = inject(DialogService);
   private readonly _snackbar = inject(MatSnackBar);
 
   constructor() {
+    // the draft of the shared store follows the bound snapshot
+    this._store.bindSnapshot(this.snapshot);
+
     // set the peephole window width from the environment variable,
     // defaulting to 15 if not set
     const env = inject(EnvService);
@@ -470,24 +497,30 @@ export class SnapshotEditorComponent {
       });
     });
 
-    // diagnostic logging for multiValuedFeatureIds
-    effect(() => {
-      console.log(
-        '[SnapshotEditor] multiValuedFeatureIds:',
-        this.multiValuedFeatureIds(),
-      );
-    });
-
     // when rendition element becomes available (conditionally rendered),
     // initialize its settings and event listeners. Keyed on the element only:
-    // initRendition reads result(), renditionSettings() and debug(), and if
-    // these were tracked every new result would add another listener. New
-    // results are pushed by updateRendition, and settings changes by the
-    // effect below.
+    // initRendition reads renditionSettings() and debug(), and if these
+    // were tracked every change would add another listener. Results are
+    // pushed by the effect below, and settings changes by the next one.
     effect(() => {
       const rendition = this.renditionRef()?.nativeElement;
       if (rendition) {
         untracked(() => this.initRendition(rendition));
+      }
+    });
+
+    // push each new result to the rendition, whichever editor ran it. This
+    // also covers the element being added to the DOM only after the result
+    // which makes it appear (zoneless change detection is asynchronous)
+    effect(() => {
+      const rendition = this.renditionRef()?.nativeElement;
+      const result = this.result();
+      if (rendition && result) {
+        untracked(() => {
+          // update settings with latest rendition settings
+          this.applyRenditionSettings();
+          this.pushRenditionData(rendition, result);
+        });
       }
     });
 
@@ -528,15 +561,6 @@ export class SnapshotEditorComponent {
     // set initial settings
     this.applyRenditionSettings();
 
-    // Push data immediately if already available. updateRendition() is called
-    // synchronously after result.set() in runTo(), but at that moment the @if
-    // block hasn't yet been added to the DOM (zoneless CD is asynchronous).
-    // This call recovers from that missed push once the element is actually live.
-    const result = this.result();
-    if (result) {
-      this.pushRenditionData(rendition, result);
-    }
-
     // listen to version change events
     rendition.addEventListener('versionTagChange', (event: Event) => {
       const customEvent = event as CustomEvent;
@@ -562,19 +586,6 @@ export class SnapshotEditorComponent {
   }
 
   /**
-   * Update the snapshot rendition component with the current result data.
-   */
-  private updateRendition(): void {
-    const rendition = this.renditionRef()?.nativeElement;
-    const result = this.result();
-    if (rendition && result) {
-      // update settings with latest rendition settings
-      this.applyRenditionSettings();
-      this.pushRenditionData(rendition, result);
-    }
-  }
-
-  /**
    * Set the rendition data from the specified result, supplying the base
    * text (not returned by the API, must be provided by the caller). The
    * result is copied rather than mutated, as it is the same object held by
@@ -594,19 +605,39 @@ export class SnapshotEditorComponent {
   }
 
   /**
-   * Set the view data for the snapshot view.
-   *
-   * @param snapshot The optional snapshot data to use. If not provided,
-   * a snapshot will be created from the form data.
-   * @param title The optional title to set for the view.
+   * Activate the editor at the specified tab index.
    */
-  private setViewData(snapshot?: Snapshot, title = VIEW_TITLE): void {
-    console.log('set view data');
-
-    // get the snapshot to use
-    if (!snapshot) {
-      snapshot = this.getSnapshot();
+  public onEditorTabChange(index: number): void {
+    const mode = EDITOR_MODES[index];
+    if (mode) {
+      this.activeEditor.set(mode);
     }
+  }
+
+  /**
+   * Toggle the maximized state of the editor. When maximized, the editor
+   * is shown in the browser's top layer as a manual popover, so that it
+   * covers the whole window whatever the stacking contexts of its ancestors
+   * (e.g. a page header with a higher z-index). Overlays (dialogs, menus,
+   * tooltips) are opened later as popovers too, so they still stay above
+   * it. Where popovers are not supported, the editor just gets a fixed
+   * position.
+   */
+  public toggleMaximized(): void {
+    const next = !this.maximized();
+    const host = this._host.nativeElement;
+    if (typeof host.showPopover === 'function') {
+      if (next) {
+        host.setAttribute('popover', 'manual');
+        host.showPopover();
+      } else {
+        if (host.matches(':popover-open')) {
+          host.hidePopover();
+        }
+        host.removeAttribute('popover');
+      }
+    }
+    this.maximized.set(next);
   }
 
   // #region base text
@@ -623,8 +654,7 @@ export class SnapshotEditorComponent {
     dialogRef.afterClosed().subscribe((text: CharNode[]) => {
       if (text?.length) {
         // update the base text and reset the current text range
-        this.form.baseText().value.set(text);
-        this.form.baseText().markAsDirty();
+        this._store.setBaseText(text);
         this.textRange.set(undefined);
 
         // remove all operations and update the view data
@@ -665,9 +695,11 @@ export class SnapshotEditorComponent {
     }
     if (isGveShortcut(event, GVE_SHORTCUTS.newOperation)) {
       event.preventDefault();
-      // as its button, but never replacing an operation being edited,
-      // which would silently lose its unsaved changes
+      // as its button (in the advanced editor only), but never replacing
+      // an operation being edited, which would silently lose its unsaved
+      // changes
       if (
+        this.activeEditor() === 'advanced' &&
         !this.busy() &&
         this.form.baseText().value().length &&
         !this.editedOp()
@@ -680,32 +712,6 @@ export class SnapshotEditorComponent {
         this.runToLast();
       }
     }
-  }
-
-  /**
-   * Warn the user about the steps of the specified result whose input tag
-   * refers to a version which does not exist at their point of the chain:
-   * their output is empty, which might otherwise look like a glitch.
-   */
-  private warnUnknownInputTags(result?: CharChainResult): void {
-    if (!result) {
-      return;
-    }
-    const indexes = [...getUnknownInputStepIndexes(result.steps)];
-    if (!indexes.length) {
-      return;
-    }
-    const list = indexes
-      .map((i) => {
-        const step = result.steps[i];
-        return `${i + 1}. ${step.operation.id} (${step.inputTag})`;
-      })
-      .join(', ');
-    this._snackbar.open(
-      `Unknown input version in operation(s) ${list}: their output is ` +
-        'empty. Check their input tags.',
-      'OK',
-    );
   }
 
   /**
@@ -1150,20 +1156,19 @@ export class SnapshotEditorComponent {
    * Set the operations, marking them as changed.
    */
   private setOperations(operations: CharChainOperation[]): void {
-    this.form.operations().value.set(operations);
-    this.form.operations().markAsDirty();
+    this._store.setOperations(operations);
   }
 
   /**
-   * Remove all the operations, close the edited operation and update the view data.
+   * Remove all the operations, close the edited operation and clear the
+   * result (cancelling any run in progress).
    */
   private removeAllOperations(): void {
     this._previewRan = false;
     this.resultOperationId.set(undefined);
     this.closeEditedOperation();
     this.setOperations([]);
-    this.setViewData();
-    this.result.set(undefined);
+    this._store.clearResult();
   }
 
   /**
@@ -1297,73 +1302,10 @@ export class SnapshotEditorComponent {
   }
 
   /**
-   * Supply operation nodes to the snapshot text nodes. An execution result is
-   * a compact object, so that to build a snapshot accumulating all the nodes
-   * and their features up to the last executed operation, we need to start
-   * with the base text nodes, and then examine each execution step in the
-   * result. Each step contains only those nodes used by the version of the
-   * text corresponding to its stage. Among them, some are new nodes, and some
-   * are base text nodes. Also, the step contains the full set of features
-   * current at its time, both for the text as a whole and for each node.
-   * This method accumulates the nodes and their features up to the specified
-   * step, updating the features of the nodes already present in the snapshot
-   * text nodes, and adding the new nodes.
-   *
-   * @param snapshot The snapshot to supply the nodes to.
-   * @param result The operations execution result.
-   * @param tag The output tag of the operation to supply the nodes from.
-   */
-  private supplyOpNodes(
-    snapshot: Snapshot,
-    result: CharChainResult,
-    tag: string,
-  ): void {
-    // get the original nodes from the snapshot base text
-    const nodes = snapshot.text as CharNode[];
-
-    // find the max ID in the original nodes, so that any ID greater than it
-    // belongs to new nodes added by operations
-    const maxOriginalId = nodes.reduce((max, n) => Math.max(max, n.id), 0);
-    const stepIndex = result.steps.findIndex((s) => s.outputTag === tag);
-
-    // build a map from node ID to the result node for O(1) lookup
-    const nodeMap = new Map<number, CharNode>(
-      result.nodes.map((n) => [n.id, n]),
-    );
-
-    // for each step up to the specified one, add the nodes introduced by the step
-    // and update the features from each step node that is already present
-    for (let i = 0; i <= stepIndex; i++) {
-      const versionTag = result.steps[i].outputTag;
-      const versionNodeIds = result.versionNodeIds[versionTag] ?? [];
-
-      for (const nodeId of versionNodeIds) {
-        const resultNode = nodeMap.get(nodeId);
-        if (!resultNode) continue;
-
-        if (nodeId > maxOriginalId && !nodes.find((n) => n.id === nodeId)) {
-          // node was added by an operation — append it
-          nodes.push(resultNode);
-        } else {
-          // node already exists — update its features
-          const existing = nodes.findIndex((n) => n.id === nodeId);
-          if (existing > -1) {
-            nodes[existing].features = resultNode.features;
-          }
-        }
-      }
-    }
-
-    // update the snapshot text nodes
-    snapshot.text = nodes;
-  }
-
-  /**
    * Run the operations up to the specified index (included).
    * This is called when:
    * - a preview is requested by the operation editor.
    * - the currently edited operation is saved.
-   * - the user picks a step in the chain result view.
    * - runToLast is called, which happens when:
    *   - setting the snapshot.
    *   - parsing a batch of operations.
@@ -1393,11 +1335,7 @@ export class SnapshotEditorComponent {
     // Cancel any in-flight run so new data always wins over stale requests.
     // The old busy() guard silently dropped new requests while the API was
     // still responding, causing the component to freeze on rapid edits.
-    if (this._currentRunSubscription) {
-      this._currentRunSubscription.unsubscribe();
-      this._currentRunSubscription = undefined;
-      this.busy.set(false);
-    }
+    this._store.cancelRun();
     console.log('run to: ' + index);
 
     // a preview run replaces the edited operation with its unsaved
@@ -1405,10 +1343,7 @@ export class SnapshotEditorComponent {
     this._previewRan = !!lastOperation;
 
     // get the snapshot to run operations on
-    const snapshot = this.getSnapshot();
-    if (!snapshot.text) {
-      return;
-    }
+    const snapshot = this._store.getSnapshot();
 
     // remove from the snapshot the operations past the specified index,
     // also replacing the last operation when this was received as a parameter
@@ -1416,7 +1351,6 @@ export class SnapshotEditorComponent {
       snapshot.operations = snapshot.operations.slice(0, index);
       snapshot.operations.push(lastOperation);
     } else {
-      lastOperation = snapshot.operations[index];
       snapshot.operations = snapshot.operations.slice(0, index + 1);
     }
 
@@ -1428,57 +1362,10 @@ export class SnapshotEditorComponent {
     // the result it refers to: setting it now would make the result view
     // select the step at this index in the previous result while the request
     // is pending (or forever, if it fails), showing a wrong or empty text.
-    this.busy.set(true);
-    this._currentRunSubscription = this._api
-      .runOperations(snapshot.text as CharNode[], snapshot.operations)
-      .subscribe({
-        next: (wrapper) => {
-          // handle operation (non-fatal) error or result
-          if (wrapper.error) {
-            this._snackbar.open(wrapper.error, 'OK');
-            return;
-          }
-
-          // set the result, and the step to select in it
-          console.log('result:', wrapper.result);
-          this.initialStepIndex.set(stepIndex);
-          this.result.set(wrapper.result);
-          this.warnUnknownInputTags(wrapper.result);
-
-          // update the rendition component; note that when result() transitions
-          // from undefined→truthy the @if element may not yet be in the DOM
-          // (zoneless CD is async). initRendition() will recover the missed push
-          // once Angular inserts the element.
-          this.updateRendition();
-
-          // supply the last operation output tag from its result step if not set
-          // (on the local copy only: a previewed operation is not stored)
-          const outputTag =
-            lastOperation.outputTag ||
-            wrapper.result!.steps.find(
-              (s) => s.operation.id === lastOperation.id,
-            )?.outputTag;
-          if (!outputTag) {
-            return;
-          }
-
-          // update the snapshot text nodes with those introduced by operations
-          this.supplyOpNodes(snapshot, wrapper.result!, outputTag);
-
-          // update the view data
-          this.setViewData(snapshot, outputTag);
-        },
-        error: (error) => {
-          console.error(error);
-          this._snackbar.open('Error running operations', 'OK');
-          this._currentRunSubscription = undefined;
-          this.busy.set(false);
-        },
-        complete: () => {
-          this._currentRunSubscription = undefined;
-          this.busy.set(false);
-        },
-      });
+    // The rendition gets the new result from the effect pushing it.
+    this._store.run(snapshot.text as CharNode[], snapshot.operations, () =>
+      this.initialStepIndex.set(stepIndex),
+    );
   }
 
   /**
@@ -1491,8 +1378,7 @@ export class SnapshotEditorComponent {
       this.runTo(this.form.operations().value().length - 1);
     } else {
       this._previewRan = false;
-      this.setViewData();
-      this.result.set(undefined);
+      this._store.clearResult();
     }
   }
 
@@ -1527,39 +1413,22 @@ export class SnapshotEditorComponent {
   // #endregion
 
   /**
-   * Handle the event fired by the chain result view to pick a step.
+   * Handle the event fired by the chain result view to pick a step:
+   * this becomes the step of the result operation.
    *
    * @param step The step to pick.
    */
   public onStepPick(step: ChainOperationContextStep): void {
-    const result = this.result();
-    if (!result || this._stepPickFrozen) {
+    if (!this.result()) {
       return;
     }
-
-    // get base text snapshot
-    const snapshot = this.getSnapshot();
-
-    // get the step index
-    const index = snapshot.operations.findIndex(
-      (o) => o.id === step.operation.id,
-    );
-    if (index === -1) {
-      return;
+    const operation = this.form
+      .operations()
+      .value()
+      .find((o) => o.id === step.operation.id);
+    if (operation) {
+      this.resultOperationId.set(operation.id);
     }
-
-    // remove snapshot operations after the picked step to avoid
-    // their visuals creep into the snapshot view
-    snapshot.operations = snapshot.operations.slice(0, index + 1);
-
-    // update result operation ID
-    this.resultOperationId.set(snapshot.operations[index].id);
-
-    // update the snapshot text nodes with those introduced by operations
-    this.supplyOpNodes(snapshot, result, step.outputTag);
-
-    // update the view data
-    this.setViewData(snapshot, step.outputTag);
   }
 
   /**
@@ -1575,20 +1444,9 @@ export class SnapshotEditorComponent {
    * @returns New snapshot object.
    */
   private getSnapshot(): Snapshot {
-    const snapshot: Snapshot = {
-      // snapshot nodes might be changed, so we copy them
-      // to avoid changing the original snapshot
-      text: structuredClone(this.form.baseText().value()),
-      operations: structuredClone(this.form.operations().value()),
-    };
-
-    return snapshot;
+    return this._store.getSnapshot();
   }
 
-  /**
-   * Get a snapshot from the form data and emit it
-   * in the snapshot change event.
-   */
   /**
    * Handle Enter in the operations range input: edit the features of the
    * operations in range, like the implicit form submission this component

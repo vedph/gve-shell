@@ -1266,6 +1266,114 @@ describe('SnapshotEditorComponent', () => {
     });
   });
 
+  describe('layout', () => {
+    it('should show the simple and advanced editor tabs, advanced by default', async () => {
+      await setup({ snapshot: SNAPSHOT() });
+      const simple = screen.getByRole('tab', { name: /simple/ });
+      const advanced = screen.getByRole('tab', { name: /advanced/ });
+      expect(simple).toHaveAttribute('aria-selected', 'false');
+      expect(advanced).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('should start with the simple editor when requested', async () => {
+      const { c } = await setup({
+        snapshot: SNAPSHOT(),
+        initialEditor: 'simple',
+      });
+      expect(c.activeEditor()).toBe('simple');
+      expect(screen.getByRole('tab', { name: /simple/ })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+    });
+
+    it('should switch editors keeping the data and the rendition', async () => {
+      const { c, container, fixture } = await setup({ snapshot: SNAPSHOT() });
+      await fixture.whenStable();
+      const rendition = container.querySelector('gve-snapshot-rendition');
+      expect(rendition).not.toBeNull();
+
+      await userEvent.click(screen.getByRole('tab', { name: /simple/ }));
+      await fixture.whenStable();
+      expect(c.activeEditor()).toBe('simple');
+      // the rendition is not inside the tabs: it is the same element
+      expect(container.querySelector('gve-snapshot-rendition')).toBe(rendition);
+
+      await userEvent.click(screen.getByRole('tab', { name: /advanced/ }));
+      await fixture.whenStable();
+      expect(c.activeEditor()).toBe('advanced');
+      expect(container.querySelector('gve-snapshot-rendition')).toBe(rendition);
+      expect(c.form.operations().value().map((o) => o.id)).toEqual([
+        'o1',
+        'o2',
+        'o3',
+      ]);
+    });
+
+    it('should show a placeholder instead of the rendition without result', async () => {
+      const { container } = await setup({ snapshot: { text: 'ab', operations: [] } });
+      expect(container.querySelector('gve-snapshot-rendition')).toBeNull();
+      expect(
+        screen.getByText('Run the operations to see their rendition.'),
+      ).toBeTruthy();
+    });
+
+    it('should apply the height, and remove it when maximized', async () => {
+      const { fixture } = await setup({ snapshot: SNAPSHOT(), height: '500px' });
+      const host = fixture.nativeElement as HTMLElement;
+      expect(host.style.height).toBe('500px');
+
+      const button = screen.getByRole('button', { name: 'Maximize editor' });
+      expect(button).toHaveAttribute('aria-pressed', 'false');
+      await userEvent.click(button);
+      await fixture.whenStable();
+      expect(host.classList).toContain('maximized');
+      expect(host.style.height).toBe('');
+
+      const restore = screen.getByRole('button', { name: 'Restore editor size' });
+      expect(restore).toHaveAttribute('aria-pressed', 'true');
+      await userEvent.click(restore);
+      await fixture.whenStable();
+      expect(host.classList).not.toContain('maximized');
+      expect(host.style.height).toBe('500px');
+    });
+
+    it('should not add an advanced operation with Alt+Shift+N in the simple editor', async () => {
+      const { c } = await setup({
+        snapshot: SNAPSHOT(),
+        initialEditor: 'simple',
+      });
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          code: 'KeyN',
+          altKey: true,
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      expect(c.editedOp()).toBeUndefined();
+    });
+
+    it('should not get back a stale result after removing all operations', async () => {
+      const { c, fixture } = await setup({ snapshot: SNAPSHOT() });
+      await fixture.whenStable();
+      const pending = new Subject<ResultWrapper<CharChainResult>>();
+      api.runOperations.mockReturnValue(pending);
+      c.runToLast();
+      expect(c.busy()).toBe(true);
+
+      c.clearOperations();
+      expect(c.result()).toBeUndefined();
+      expect(c.busy()).toBe(false);
+
+      // the cancelled run responds anyway: it must be ignored
+      pending.next({ result: fakeResult(SNAPSHOT().operations) });
+      pending.complete();
+      expect(c.result()).toBeUndefined();
+    });
+  });
+
   describe('keyboard shortcuts', () => {
     const lastOps = () =>
       (api.runOperations.mock.calls.at(-1)![1] as CharChainOperation[]).map(

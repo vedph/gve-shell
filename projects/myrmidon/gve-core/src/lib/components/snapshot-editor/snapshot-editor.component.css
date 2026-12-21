@@ -1,3 +1,110 @@
+/* the editor fills its definite height (see the height input): a toolbar,
+and below it the editors and the rendition, in a splitter */
+:host {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  box-sizing: border-box;
+  container-type: inline-size;
+  container-name: gve-snapshot-editor;
+}
+/* maximized: in the top layer as a popover when supported (overriding
+its default UA styles), else just fixed */
+:host(.maximized) {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: none;
+  overflow: hidden;
+  padding: 0 8px 8px 8px;
+  background-color: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+}
+/* the toolbar sits at the right end of the editor tabs header, which has
+room to spare; the progress bar is a thin line on top of the editor */
+.toolbar {
+  position: absolute;
+  top: 0;
+  right: 8px;
+  z-index: 2;
+  height: 48px;
+  display: flex;
+  align-items: center;
+}
+.progress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  height: 4px;
+  pointer-events: none;
+}
+.toolbar-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* keep the tab labels clear of the toolbar */
+.editor-tabs ::ng-deep > .mat-mdc-tab-header {
+  padding-right: 280px;
+}
+/* in narrow editors, the toolbar gets its own row */
+@container gve-snapshot-editor (max-width: 560px) {
+  .toolbar {
+    position: static;
+    justify-content: flex-end;
+  }
+  .editor-tabs ::ng-deep > .mat-mdc-tab-header {
+    padding-right: 0;
+  }
+}
+.main-split {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* editors: the tab group fills its pane, and each tab body scrolls */
+.editors-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.editor-tabs {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.editor-tabs ::ng-deep > .mat-mdc-tab-body-wrapper {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.editor-body {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0 4px;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.placeholder {
+  margin: 16px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
 .form-row {
   display: flex;
   gap: 8px;
@@ -179,15 +286,20 @@ div#chain-view {
   margin-bottom: 8px;
 }
 
-#preview {
-  margin: 8px 0;
+/* rendition, filling its pane */
+.rendition-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-top: 4px;
 }
 .rendition {
   display: block;
+  flex: 1 1 auto;
   width: 100%;
-  min-height: min(600px, 70vh);
-  max-height: 80vh;
-  border: 1px solid var(--mat-sys-on-surface-variant);
+  min-height: 0;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 4px;
   overflow: auto;
 }
 

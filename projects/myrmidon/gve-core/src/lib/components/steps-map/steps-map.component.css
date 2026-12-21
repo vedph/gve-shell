@@ -57,6 +57,10 @@
   max-height: 200px;
   overflow-y: auto;
 }
+.text:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: -2px;
+}
 .text p {
   margin: 0;
   white-space: normal;

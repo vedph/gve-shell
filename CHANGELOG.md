@@ -1,5 +1,18 @@
 # History
 
+## Unreleased
+
+- 2026-12-21: `SnapshotEditorComponent` layout and shared state, preparing a second, simpler editor (each covered by tests):
+  - the editor has a definite height (new `height` input, default `85vh`), filled by two panes separated by a splitter which resizes them: the editors on top, and the rendition at the bottom. The size of the panes is saved in the browser's local storage.
+  - the editors are in two tabs: _simple_ (not yet available) and _advanced_, which is the previous editor, unchanged. Switching tabs keeps the data, as the editors share it; the rendition is shared too, and never recreated. The new `initialEditor` input sets the editor shown first (default `advanced`). `Alt+Shift+N` adds an operation only in the advanced editor.
+  - the close and save buttons are in a toolbar at the right of the editor tabs, with a new button to maximize the editor to the whole browser window (in the browser's top layer, so that page headers or other stacking contexts cannot cover it). The progress bar is a thin line along the top edge.
+  - the chain result view is inside the advanced editor tab.
+  - 🆕 `SnapshotEditorStore`: the state shared by the editors (draft, form, run result, busy), and the logic to run operations; provided by each snapshot editor. The rendition is updated from its result, whatever editor ran the operations.
+  - 🆕 `SplitterComponent` (`gve-splitter`): a generic, accessible two-panes splitter, with keyboard support, local storage persistence, and optional stacking of columns when narrow.
+  - 🐛 removing all the operations (or the base text) while a run was in progress let its stale result come back when it arrived: the run is now cancelled.
+  - removed dead code (`supplyOpNodes`, `setViewData`), whose results were never used, and the diagnostic logging of `multiValuedFeatureIds`.
+  - accessibility: the operations list header has a hidden label for its actions column; the step texts in the steps map, which scroll, can be focused to scroll them with the keyboard.
+
 ## 8.1.0
 
 - 2026-12-21:

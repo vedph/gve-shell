@@ -115,6 +115,8 @@ flowchart LR
   svg_value_view["svg value view"]
   searchable_select["searchable select"]
   segmented_text_view["segmented text view"]
+  splitter["splitter"]
+  editor_store["snapshot editor store"]
 
   snapshot_editor --> snapshot_text_editor
   snapshot_editor --> batch_ops_editor
@@ -123,7 +125,9 @@ flowchart LR
   snapshot_editor --> chain_result_view
   snapshot_editor --> feature_set_editor
   snapshot_editor --> snapshot_rendition
-  snapshot_editor --> api_service
+  snapshot_editor --> splitter
+  snapshot_editor --> editor_store
+  editor_store --> api_service
   chain_op_editor --> feature_set_editor
   chain_op_editor --> op_source_editor
   chain_op_editor --> text_peephole
@@ -159,19 +163,32 @@ Legend: ▶️ input, 🔁 two-way model (`[(name)]`), 🔥 output.
   - `sourceIds`, `sourceTypes` (`LabeledId[]`): closed lists for operation sources.
   - `opListMaxHeight` (`string`, default `50vh`): max height of the operations list, which scrolls when longer; empty for no limit.
   - `textMaxHeight` (`string`, default `50vh`): max height of the base text view.
+  - `height` (`string`, default `85vh`): the height of the editor, as a CSS value. The editor needs a definite height, which its panes fill.
+  - `initialEditor` (`SnapshotEditorMode`: `simple` or `advanced`, default `advanced`): the editor shown first.
 - 🔁 model:
   - `snapshot` (`Snapshot`): the snapshot to edit. It is set to the edited snapshot on save.
 - 🔥 output:
   - `snapshotCancel`: the user closed the editor without saving.
 
-The top-level editor, with two tabs:
+The top-level editor. Its layout has:
+
+- a **toolbar**, at the right of the editor tabs: maximize (or restore), close, and save. While operations run, a thin progress bar runs along the top edge.
+- two panes, separated by a [splitter](#splittercomponent) which resizes them (its size is saved in the browser's local storage):
+  - the **editors**, each in its own tab. They are alternative ways of editing the same snapshot, so users can freely switch between them without losing data:
+    - **simple**: edits all the operations at once as text (being developed).
+    - **advanced**: edits the operations one by one in a form (see below).
+  - the **rendition** of the snapshot (`gve-snapshot-rendition`), shared by the editors: whatever editor runs the operations, the rendition shows their result. It is never recreated when switching editors.
+
+The editors share their data via a [SnapshotEditorStore](#services), provided by this component: so each snapshot editor has its own store.
+
+When **maximized**, the editor fills the whole browser window. It is shown in the browser's top layer (as a manual popover), so that it covers the page whatever its stacking contexts (e.g. a sticky page header with a higher `z-index`); dialogs, menus and tooltips still appear above it, as they are opened later in the top layer too. Where popovers are not supported, it just gets a fixed position.
+
+The **advanced** editor has two tabs:
 
 - **text**: the base text, shown by a [base text view](#basetextviewcomponent) (any selection there sets the range used for new operations), and edited in a dialog (`SnapshotTextEditorComponent`), which removes all the operations.
 - **operations**: the list of operations, with buttons to edit, delete, run up to, duplicate, and move each; batch adding (`BatchOperationEditorComponent`); copying them as DSL or JSON. Editing an operation opens a `ChainOperationEditorComponent`. Running the operations calls the backend, showing the result in a `ChainResultViewComponent` and in the snapshot rendition. With _auto-run_ on, edits are previewed as they happen. Ranges picked in the result view can be applied to the edited operation.
 
-Keyboard shortcuts (`GVE_SHORTCUTS`; ignored while a dialog is open): `Alt+Shift+N` adds an operation (unless one is being edited), `Alt+Shift+R` runs all the operations.
-
-The snapshot model is built when required (`getSnapshot()`); the component directly handles only size and style, the base text, and the background image.
+Keyboard shortcuts (`GVE_SHORTCUTS`; ignored while a dialog is open): `Alt+Shift+N` adds an operation (only in the advanced editor, unless an operation is being edited), `Alt+Shift+R` runs all the operations.
 
 ### SnapshotTextEditorComponent
 
@@ -363,6 +380,31 @@ Names and values come from closed lists when defined, else they are typed. Picki
   - `size` (`SvgViewSize`, default 150x50), `viewMode` (`SvgViewMode`, default `contain`).
   - `pending` (`boolean`): true for a value picked but not yet added (dashed border).
 
+### SplitterComponent
+
+- 🔑 `SplitterComponent`
+- 🚩 `gve-splitter`
+- ▶️ input:
+  - `direction` (`SplitterDirection`: `rows` or `columns`, default `rows`): `rows` stacks the panes vertically (the first on top), `columns` places them side by side (the first on the left).
+  - `stackBelow` (`number`): when set and the direction is `columns`, the panes are stacked as rows whenever the splitter is narrower than this width in pixels.
+  - `defaultSize` (`number`, default 50): the default size of the first pane, as a percentage.
+  - `minSize` (`number`, default 10): the minimum size of each pane, as a percentage.
+  - `storageKey` (`string`): when set, the size is saved in the browser's local storage under this key (prefixed with `gve-splitter:`), and restored from it.
+  - `ariaLabel` (`string`, default `Resize panes`): the accessible label of the gutter.
+- 🔁 model:
+  - `size` (`number`): the size of the first pane, as a percentage; undefined for the default.
+
+A container with two panes, the projected elements with attributes `splitFirst` and `splitSecond`, separated by a gutter. It fills its container, so it must be given a definite size; each projected pane is stretched to fill its area, and can set its own overflow.
+
+The gutter can be dragged, or focused and moved with the keyboard: arrows move it by 2% (up/down for rows, left/right for columns), Page Up/Down by 10%, Home and End to its limits. Double-clicking it, or pressing Enter on it, restores the default size. It is an ARIA `separator` with its value.
+
+```html
+<gve-splitter direction="columns" [stackBelow]="700" storageKey="my-split">
+  <div splitFirst>left</div>
+  <div splitSecond>right</div>
+</gve-splitter>
+```
+
 ### SearchableSelectComponent
 
 - 🔑 `SearchableSelectComponent`
@@ -439,6 +481,12 @@ As for the SVG code:
   - `getTags(operations)`, `getDsl(operations)`, `getChain(text, operations)`: tags, DSL, and the chain graph of operations.
 - `GveBaseTextService` (static): `stringToBaseChars(text)` builds base text nodes (IDs 1-N); `translateSpecialChar(c)` gets the label of a character.
 - `CharNodeTextSegmenter`: the `TextSegmenter<CharNode>` used by the base text view. Statics: `nodesToBlocks(nodes, options?)` builds blocks from nodes (with optional `colorFn`, `textColorFn`, `borderColorFn`); `formatCoords(range)` and `parseCoords(text)` convert between ranges and coordinates (`x`, `×`, or `*` separate `AT` and `RUN`). Its coordinates are valid only for contiguous segments.
+- `SnapshotEditorStore`: the state shared by the editors of a snapshot editor, which provides it (so it is not a singleton: inject it from the snapshot editor's descendants). It has:
+  - `draft` (`SnapshotDraft`: `baseText` as nodes, and `operations`), bound to a snapshot source with `bindSnapshot(source)`, which rebuilds it whenever the source changes; and its `form`, invalid without base text.
+  - `setBaseText(text)`, `setOperations(operations)`: set the draft parts, marking them as changed; `getSnapshot()` gets a copy of the draft as a snapshot.
+  - `result` (the `CharChainResult` of the last run) and `busy`.
+  - `run(text, operations, beforeResult?)`: run operations via the API. A new run cancels the one in progress, so that the latest data always win; non-fatal errors and unknown input versions are reported in a snackbar. `cancelRun()` cancels it; `clearResult()` also clears the result.
+  - `snapshotToDraft(snapshot)` is the function building a draft from a snapshot.
 - `GveGraphvizService`: `generateGraph(chain, tags?, rankdir?)` builds a Graphviz DOT graph of a chain (`GraphvizRankdir`, default `LR`).
 - `SettingsService`: key/value settings, optionally persisted to local storage (`set`, `setFrom`, `contains`, `getKeys`, `remove`, `clear`).
 

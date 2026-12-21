@@ -39,7 +39,15 @@
           </button>
         </div>
         <!-- text lines -->
-        <div class="text" [style.fontSize]="textFontSize()">
+        <!-- a scrollable region, so it must be focusable to scroll it
+        with the keyboard -->
+        <div
+          class="text"
+          [style.fontSize]="textFontSize()"
+          tabindex="0"
+          role="region"
+          [attr.aria-label]="'Text of version ' + step.outputTag"
+        >
           @for (line of lines()[i]; track $index) {
             <p class="line">{{ line }}</p>
           }
