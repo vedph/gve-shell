@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-21: the _simple_ tab of `SnapshotEditorComponent` now has the simple editor, with its text pane (its operations pane comes next). Each covered by tests:
+  - 🆕 `SimpleEditorComponent` (`gve-simple-editor`): the simple editor, working on the snapshot editor's store, with a text pane and an operations pane in a resizable splitter (stacked when narrow). The versions of the text are simulated in the browser from the base text and the operations, so they always follow them.
+  - 🆕 `SimpleTextPaneComponent` (`gve-simple-text-pane`): the text of any version, highlighting the spans referenced by an operation (scrolling to them), with a status bar to pick the version, enter a new base text (removing the operations, after confirmation), and run the operations; and a text area to enter the base text when there is none. `getSimulatorVersions` gets its versions from a `TextVersionSimulator`.
+  - `BaseTextViewComponent`: content with the `baseTextToolbar` attribute is projected at the end of its toolbar; new `scrollToId` method.
 - 2026-12-21: 🆕 the simple editor DSL, a readable line-based language for operations, where operations refer to text by searching it in their input version (e.g. `replace "sample" with "test"`, `add "." after 2 "lines"`, `delete e in "sample"`), rather than by node IDs; with sources, features, groups, version tags, and ranks. It is converted into operations and back in the browser, losslessly. This is the core of the coming simple editor (each covered by tests; see the new _Simple Editor DSL_ section of the library README):
   - 🆕 `parseDsl`: the DSL parser, with per-line diagnostics; `dslToOperations` and `operationsToDsl`: conversion between DSL and operations, resolving references to node IDs, and writing the most readable unambiguous references. Original operations keep their ID and what the DSL does not express.
   - 🆕 `TextVersionSimulator`: executes operations on the text in the browser, like the backend, node IDs and version tags included, so that references are resolved without calling the backend.

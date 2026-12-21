@@ -69,7 +69,10 @@
           <mat-icon>notes</mat-icon> <span class="label">simple</span>
         </ng-template>
         <div class="editor-body">
-          <p class="placeholder">The simple editor is not yet available.</p>
+          <gve-simple-editor
+            (baseTextSet)="onSimpleBaseTextSet($event)"
+            (runRequest)="runToLast()"
+          />
         </div>
       </mat-tab>
 

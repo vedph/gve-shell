@@ -13,6 +13,8 @@ export * from './lib/components/feature-set-editor/feature-set-editor.component'
 export * from './lib/components/feature-set-view/feature-set-view.component';
 export * from './lib/components/operation-source-editor/operation-source-editor.component';
 export * from './lib/components/searchable-select/searchable-select.component';
+export * from './lib/components/simple-editor/simple-editor.component';
+export * from './lib/components/simple-text-pane/simple-text-pane.component';
 export * from './lib/components/snapshot-editor/snapshot-editor.component';
 export * from './lib/components/snapshot-editor/snapshot-editor-store';
 export * from './lib/components/snapshot-text-editor/snapshot-text-editor.component';

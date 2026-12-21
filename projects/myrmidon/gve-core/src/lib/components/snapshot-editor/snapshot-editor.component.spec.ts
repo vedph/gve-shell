@@ -1338,6 +1338,48 @@ describe('SnapshotEditorComponent', () => {
       expect(host.style.height).toBe('500px');
     });
 
+    it('should show the versions of the snapshot in the simple editor', async () => {
+      const { container } = await setup({
+        snapshot: SNAPSHOT(),
+        initialEditor: 'simple',
+      });
+      const pane = container.querySelector('gve-simple-text-pane');
+      expect(pane).not.toBeNull();
+      // the text of the first version (the base text) is shown
+      expect(pane!.querySelectorAll('[data-seg-id]').length).toBeGreaterThan(
+        0,
+      );
+    });
+
+    it('should set a new base text from the simple editor, removing operations', async () => {
+      const { c, fixture } = await setup({
+        snapshot: SNAPSHOT(),
+        initialEditor: 'simple',
+      });
+      await fixture.whenStable();
+      c.onSimpleBaseTextSet('xyz');
+      await fixture.whenStable();
+      expect(
+        c.form.baseText().value().map((n) => n.data).join(''),
+      ).toBe('xyz');
+      expect(c.form.operations().value()).toEqual([]);
+      expect(c.form.baseText().dirty()).toBe(true);
+    });
+
+    it('should run all operations from the simple editor', async () => {
+      const { fixture } = await setup({
+        snapshot: SNAPSHOT(),
+        initialEditor: 'simple',
+      });
+      await fixture.whenStable();
+      api.runOperations.mockClear();
+      await userEvent.click(
+        screen.getByRole('button', { name: 'run operations' }),
+      );
+      expect(api.runOperations).toHaveBeenCalledTimes(1);
+      expect(api.runOperations.mock.calls[0][1].length).toBe(3);
+    });
+
     it('should not add an advanced operation with Alt+Shift+N in the simple editor', async () => {
       const { c } = await setup({
         snapshot: SNAPSHOT(),

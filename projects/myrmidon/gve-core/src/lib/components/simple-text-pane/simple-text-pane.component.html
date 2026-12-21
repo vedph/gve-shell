@@ -1,0 +1,113 @@
+@if (editing() || !hasText()) {
+  <!-- base text input -->
+  <div class="text-input">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>base text</mat-label>
+      <textarea
+        matInput
+        class="text-area"
+        rows="8"
+        spellcheck="false"
+        [formField]="textForm.text"
+      ></textarea>
+    </mat-form-field>
+    <div class="text-input-actions">
+      @if (hasText()) {
+        <button type="button" mat-button (click)="cancelText()">
+          <mat-icon>undo</mat-icon> cancel
+        </button>
+      }
+      <button
+        type="button"
+        mat-flat-button
+        [disabled]="!textForm.text().value()"
+        (click)="setText()"
+      >
+        <mat-icon>check_circle</mat-icon> set base text
+      </button>
+    </div>
+  </div>
+} @else {
+  <!-- text of the current version -->
+  <gve-base-text-view
+    [text]="current()?.text ?? []"
+    [colorCallback]="colorFn()"
+    [hasLineNumber]="true"
+    [ariaLabel]="'text of version ' + (current()?.tag ?? '')"
+    (selectionChange)="onSelectionChange($event)"
+  >
+    <div baseTextToolbar class="status">
+      <!-- version -->
+      <div class="version">
+        <button
+          type="button"
+          mat-icon-button
+          class="dense"
+          matTooltip="Previous version"
+          aria-label="previous version"
+          [disabled]="currentIndex() < 1"
+          (click)="step(-1)"
+        >
+          <mat-icon>chevron_left</mat-icon>
+        </button>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-select
+            aria-label="version"
+            [value]="current()?.tag"
+            (selectionChange)="selectTag($event.value)"
+          >
+            @for (v of versions(); track v.tag) {
+              <mat-option [value]="v.tag">{{ v.tag }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <button
+          type="button"
+          mat-icon-button
+          class="dense"
+          matTooltip="Next version"
+          aria-label="next version"
+          [disabled]="currentIndex() >= versions().length - 1"
+          (click)="step(1)"
+        >
+          <mat-icon>chevron_right</mat-icon>
+        </button>
+      </div>
+      <!-- new base text -->
+      <button
+        type="button"
+        mat-icon-button
+        class="dense"
+        matTooltip="New base text"
+        aria-label="new base text"
+        [disabled]="busy()"
+        (click)="newText()"
+      >
+        <mat-icon>edit_note</mat-icon>
+      </button>
+      <!-- run -->
+      @if (busy()) {
+        <mat-progress-spinner
+          mode="indeterminate"
+          diameter="20"
+          aria-label="running operations"
+        />
+      } @else {
+        <button
+          type="button"
+          mat-icon-button
+          class="dense run"
+          matTooltip="Run operations"
+          aria-label="run operations"
+          [disabled]="!canRun()"
+          (click)="run()"
+        >
+          <mat-icon>play_arrow</mat-icon>
+        </button>
+      }
+    </div>
+  </gve-base-text-view>
+  <div class="sr-only" aria-live="polite">
+    {{ highlightSummary() }}
+  </div>
+}

@@ -9,6 +9,7 @@ import {
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { Clipboard } from '@angular/cdk/clipboard';
 import { MatIconButton } from '@angular/material/button';
@@ -85,6 +86,8 @@ const FIND_OPTIONS: Partial<TextSegmentFindOptions> = Object.freeze({
  * or coordinates of the selection, to toggle the index (0-based position
  * in the text) of each character, and to collect the IDs of the characters
  * double clicked. The selection is cleared whenever the text changes.
+ * Content with the `baseTextToolbar` attribute is projected at the end of
+ * the toolbar.
  * Used by the chain result view, the snapshot editor, and the base text
  * editor.
  *
@@ -120,6 +123,7 @@ export class BaseTextViewComponent {
   private readonly _colorNames = inject(ColorNameService);
   private readonly _contrast = new ColorToContrastPipe(this._colorNames);
   private _lastText?: CharNode[];
+  private readonly _view = viewChild(SegmentedTextView);
 
   /**
    * The segmenter used for coordinates.
@@ -263,6 +267,15 @@ export class BaseTextViewComponent {
         this._lastText = text;
       });
     });
+  }
+
+  /**
+   * Scroll the text so that the character with the specified node ID is
+   * visible, if present.
+   * @param id The node ID.
+   */
+  public scrollToId(id: number): void {
+    this._view()?.scrollToSegment(id);
   }
 
   private getContrastColor(color: string): string | undefined {

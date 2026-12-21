@@ -117,6 +117,8 @@ flowchart LR
   segmented_text_view["segmented text view"]
   splitter["splitter"]
   editor_store["snapshot editor store"]
+  simple_editor["simple editor"]
+  simple_text_pane["simple text pane"]
 
   snapshot_editor --> snapshot_text_editor
   snapshot_editor --> batch_ops_editor
@@ -127,6 +129,11 @@ flowchart LR
   snapshot_editor --> snapshot_rendition
   snapshot_editor --> splitter
   snapshot_editor --> editor_store
+  snapshot_editor --> simple_editor
+  simple_editor --> editor_store
+  simple_editor --> splitter
+  simple_editor --> simple_text_pane
+  simple_text_pane --> base_text_view
   editor_store --> api_service
   chain_op_editor --> feature_set_editor
   chain_op_editor --> op_source_editor
@@ -175,7 +182,7 @@ The top-level editor. Its layout has:
 - a **toolbar**, at the right of the editor tabs: maximize (or restore), close, and save. While operations run, a thin progress bar runs along the top edge.
 - two panes, separated by a [splitter](#splittercomponent) which resizes them (its size is saved in the browser's local storage):
   - the **editors**, each in its own tab. They are alternative ways of editing the same snapshot, so users can freely switch between them without losing data:
-    - **simple**: edits all the operations at once as text (being developed).
+    - **simple** ([SimpleEditorComponent](#simpleeditorcomponent)): edits all the operations at once as text, beside the text of any of their versions (being developed: its operations pane is not yet available).
     - **advanced**: edits the operations one by one in a form (see below).
   - the **rendition** of the snapshot (`gve-snapshot-rendition`), shared by the editors: whatever editor runs the operations, the rendition shows their result. It is never recreated when switching editors.
 
@@ -281,6 +288,47 @@ The current step is picked by staged version, by tag, or from a [steps map](#ste
 - 🔁 model:
   - `selectedStep` (`ChainOperationContextStep`): the selected step; when steps are first set, the last one is selected.
 
+### SimpleEditorComponent
+
+- 🔑 `SimpleEditorComponent`
+- 🚩 `gve-simple-editor`
+- 🔥 output:
+  - `baseTextSet` (`string`): the user set a new base text, which must replace the current one, removing all the operations.
+  - `runRequest`: the user asked to run the operations.
+
+The simple editor of the [snapshot editor](#snapshoteditorcomponent), in its _simple_ tab. It works on the snapshot editor's `SnapshotEditorStore` (which must be provided by an ancestor), and has two panes separated by a [splitter](#splittercomponent), side by side, or stacked when the editor is narrower than 720px:
+
+- the **text** pane ([SimpleTextPaneComponent](#simpletextpanecomponent)), showing any of the versions of the text. The versions are computed in the browser from the base text and the operations, by a `TextVersionSimulator` (see [Conversion](#conversion)): so they are always in sync with the operations, without running them in the backend.
+- the **operations** pane, where all the operations are written in the [simple editor DSL](#simple-editor-dsl) (not yet available).
+
+Changes affecting the state of the snapshot editor (a new base text, a run) are emitted rather than applied, so that the snapshot editor keeps all its state consistent.
+
+### SimpleTextPaneComponent
+
+- 🔑 `SimpleTextPaneComponent`
+- 🚩 `gve-simple-text-pane`
+- ▶️ input:
+  - `versions` (`SimpleTextVersion[]`: `tag` and `text` nodes): the versions, in their order; the first one is the base text. `getSimulatorVersions(simulator)` gets them from a `TextVersionSimulator`.
+  - `highlights` (`TextSpan[]`): the spans of the version shown to highlight, e.g. those referenced by an operation. Whenever they change, the text scrolls to show the first one.
+  - `highlightColors` (`string[]`, default `SIMPLE_TEXT_HIGHLIGHT_COLORS`): the fill colors of the highlighted spans, in their order (cycled): the first span is the target of an operation, the second the destination of a move or swap. On overlaps, the earlier span wins.
+  - `hasOperations` (`boolean`): true when there are operations, which a new base text would remove.
+  - `busy` (`boolean`): true while operations run.
+  - `canRun` (`boolean`, default true): false to disable running.
+- 🔁 model:
+  - `tag` (`string`): the tag of the version shown. When undefined or not found, the first version is shown.
+- 🔥 output:
+  - `baseTextSet` (`string`): the user set a new base text (confirmed when there are operations, as they will be removed).
+  - `runRequest`: the user asked to run the operations.
+  - `selectionChange` (`SimpleTextSelection`): the user changed the selection: the `tag` of the version shown, the selected `nodes`, and their `span` in the text of that version.
+
+The text pane of the simple editor: the text of a version in a [base text view](#basetextviewcomponent) (with all its features: selection, zoom, find, coordinates), whose status bar also has:
+
+- the **version** selector, with buttons to step to the previous or next version.
+- **new base text**: replaces the text with a text area, starting from the current base text, to set a new one (or cancel). When there is no base text, the text area is shown directly.
+- **run**: runs the operations (a progress spinner replaces it while they run).
+
+A hidden live region tells screen reader users how many references are highlighted.
+
 ### BaseTextViewComponent
 
 - 🔑 `BaseTextViewComponent`
@@ -305,6 +353,8 @@ The view of a text as a sequence of selectable characters, each with its ID belo
 - zoom (slider, or CTRL+wheel), and find text across characters (case-insensitive by default), going to each match.
 - see the coordinates of the selection (`AT` or `ATxRUN`), or type them to select.
 - copy the text or coordinates of the selection, toggle the display of indexes, and collect the IDs of the characters they double click (to copy them).
+
+Content with the `baseTextToolbar` attribute is projected at the end of its toolbar, so that consumers can add their own controls. The `scrollToId(id)` method scrolls the text to show a character.
 
 The selection is cleared whenever `text` changes (except for the first one, so that an initial `selectedIds` can be bound).
 

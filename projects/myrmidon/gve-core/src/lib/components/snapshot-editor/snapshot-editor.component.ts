@@ -80,6 +80,8 @@ import {
   isGveShortcut,
 } from '../../utils/keyboard-shortcuts';
 import { SplitterComponent } from '../splitter/splitter.component';
+import { SimpleEditorComponent } from '../simple-editor/simple-editor.component';
+import { GveBaseTextService } from '../../services/gve-base-text.service';
 import { SnapshotEditorStore } from './snapshot-editor-store';
 
 // suffix for IDs of SVG elements to be made transparent at first rendition
@@ -178,6 +180,7 @@ function countLines(text: CharNode[]): number {
     ChainOperationEditorComponent,
     ChainResultViewComponent,
     SplitterComponent,
+    SimpleEditorComponent,
     BaseTextViewComponent,
     FeatureSetEditorComponent,
     OperationSourceEditorComponent,
@@ -661,6 +664,20 @@ export class SnapshotEditorComponent {
         this.removeAllOperations();
       }
     });
+  }
+
+  /**
+   * Set the base text entered in the simple editor, removing all the
+   * operations (the simple editor has already confirmed this).
+   * @param text The new base text.
+   */
+  public onSimpleBaseTextSet(text: string): void {
+    if (this.busy() || !text) {
+      return;
+    }
+    this._store.setBaseText(GveBaseTextService.stringToBaseChars(text));
+    this.textRange.set(undefined);
+    this.removeAllOperations();
   }
 
   /**
