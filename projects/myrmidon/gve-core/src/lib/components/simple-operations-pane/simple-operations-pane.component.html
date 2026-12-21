@@ -1,0 +1,57 @@
+<div class="editor">
+  <ngx-monaco-editor
+    [(value)]="text"
+    [language]="languageId"
+    [theme]="monacoTheme()"
+    [options]="options"
+    [editorStyle]="editorStyle"
+    (editorInitialized)="onEditorInit($event)"
+  />
+</div>
+
+<!-- status bar -->
+<div class="status">
+  <span class="position" aria-label="caret position"
+    >Ln {{ caret().line }}, Col {{ caret().column }}</span
+  >
+  <button
+    type="button"
+    class="problems"
+    [class.has-errors]="errorCount()"
+    [class.has-warnings]="!errorCount() && warningCount()"
+    [disabled]="!errorCount() && !warningCount()"
+    matTooltip="Go to the next problem"
+    (click)="nextProblem()"
+  >
+    <mat-icon aria-hidden="true">error_outline</mat-icon>
+    <span>{{ errorCount() }}</span>
+    <span class="sr-only">errors,</span>
+    <mat-icon aria-hidden="true">warning_amber</mat-icon>
+    <span>{{ warningCount() }}</span>
+    <span class="sr-only">warnings</span>
+  </button>
+  @if (hints().length) {
+    <div class="hints" role="toolbar" aria-label="what can follow">
+      <span class="hints-label" aria-hidden="true">next:</span>
+      @for (hint of hints(); track hint.label + hint.kind) {
+        @if (hint.insertText) {
+          <button
+            type="button"
+            [class]="'hint kind-' + hint.kind"
+            [matTooltip]="plainDoc(hint)"
+            [attr.aria-label]="'insert ' + hint.label"
+            (click)="insertHint(hint)"
+          >
+            {{ hint.label }}
+          </button>
+        } @else {
+          <span
+            class="hint placeholder"
+            [matTooltip]="plainDoc(hint)"
+            >{{ hint.label }}</span
+          >
+        }
+      }
+    </div>
+  }
+</div>

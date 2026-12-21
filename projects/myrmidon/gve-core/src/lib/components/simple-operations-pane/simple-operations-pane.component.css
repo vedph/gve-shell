@@ -1,0 +1,143 @@
+/*
+ * The pane fills its container: the editor takes all the space left by the
+ * status bar.
+ */
+:host {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  box-sizing: border-box;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-small, 4px);
+  overflow: hidden;
+  background-color: var(--mat-sys-surface);
+}
+
+.editor {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+}
+
+.editor ngx-monaco-editor {
+  display: block;
+  position: absolute;
+  inset: 0;
+}
+
+.status {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-height: 32px;
+  padding: 2px 8px;
+  background-color: var(--mat-sys-surface-container);
+  border-top: 1px solid var(--mat-sys-outline-variant);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-medium);
+}
+
+.position {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.problems {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.problems:disabled {
+  cursor: default;
+}
+
+.problems:not(:disabled):hover,
+.problems:focus-visible {
+  background-color: var(--mat-sys-surface-container-highest);
+}
+
+.problems:focus-visible,
+.hint:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: 1px;
+}
+
+.problems mat-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+.problems.has-errors {
+  color: var(--mat-sys-error);
+}
+
+.problems.has-warnings {
+  color: var(--mat-sys-tertiary);
+}
+
+.hints {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hint {
+  padding: 1px 8px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 12px;
+  background-color: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  font-family: 'Roboto Mono', Consolas, monospace;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+button.hint {
+  cursor: pointer;
+}
+
+button.hint:hover {
+  background-color: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+}
+
+.hint.kind-verb {
+  font-weight: bold;
+  color: var(--mat-sys-primary);
+}
+
+.hint.placeholder {
+  border-style: dashed;
+  color: var(--mat-sys-on-surface-variant);
+  font-style: italic;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

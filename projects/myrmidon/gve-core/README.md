@@ -92,6 +92,17 @@ A `BaseTextRange` is `at` (the ID of the first node) and `run` (the count of nod
 - Angular Material with an M3 theme, and the Material Icons font.
 - `provideHttpClient()`, for `GveApiService`.
 - the API base URL in the `apiUrl` setting of `EnvService` (from `@myrmidon/ngx-tools`), e.g. via an `env.js` script setting `window.__env.apiUrl` (like `http://localhost:5239/api/`).
+- for the simple editor, the [Monaco editor](https://microsoft.github.io/monaco-editor/) (`monaco-editor` 0.47, loaded via `@jean-merelis/ngx-monaco-editor`): serve the `min/vs` folder of `monaco-editor` as your app's `/vs`, e.g. with this asset in `angular.json`:
+
+  ```json
+  { "glob": "**/*", "input": "node_modules/monaco-editor/min/vs", "output": "vs" }
+  ```
+
+  To load Monaco from elsewhere, provide your own loader at the app level, which is then used instead of the default one:
+
+  ```ts
+  { provide: NGX_MONACO_LOADER_PROVIDER, useFactory: () => new DefaultMonacoLoader({ paths: { vs: '/my/vs' } }) }
+  ```
 
 ## Components Map
 
@@ -119,6 +130,7 @@ flowchart LR
   editor_store["snapshot editor store"]
   simple_editor["simple editor"]
   simple_text_pane["simple text pane"]
+  simple_ops_pane["simple operations pane"]
 
   snapshot_editor --> snapshot_text_editor
   snapshot_editor --> batch_ops_editor
@@ -133,6 +145,7 @@ flowchart LR
   simple_editor --> editor_store
   simple_editor --> splitter
   simple_editor --> simple_text_pane
+  simple_editor --> simple_ops_pane
   simple_text_pane --> base_text_view
   editor_store --> api_service
   chain_op_editor --> feature_set_editor
@@ -292,16 +305,52 @@ The current step is picked by staged version, by tag, or from a [steps map](#ste
 
 - 🔑 `SimpleEditorComponent`
 - 🚩 `gve-simple-editor`
+- ▶️ input:
+  - `featureDefs` (`FeatureDefinitions`), `multiValuedFeatureIds` (`string[]`), `sourceIds`, `sourceTypes` (`LabeledId[]`): as for the snapshot editor, used for completions and hovers.
+  - `theme` (`SimpleOperationsTheme`, default `auto`): the theme of the operations pane.
+  - `parseDebounce` (`number`, default 300): the time (ms) to wait after typing before converting the DSL text.
 - 🔥 output:
   - `baseTextSet` (`string`): the user set a new base text, which must replace the current one, removing all the operations.
   - `runRequest`: the user asked to run the operations.
 
 The simple editor of the [snapshot editor](#snapshoteditorcomponent), in its _simple_ tab. It works on the snapshot editor's `SnapshotEditorStore` (which must be provided by an ancestor), and has two panes separated by a [splitter](#splittercomponent), side by side, or stacked when the editor is narrower than 720px:
 
-- the **text** pane ([SimpleTextPaneComponent](#simpletextpanecomponent)), showing any of the versions of the text. The versions are computed in the browser from the base text and the operations, by a `TextVersionSimulator` (see [Conversion](#conversion)): so they are always in sync with the operations, without running them in the backend.
-- the **operations** pane, where all the operations are written in the [simple editor DSL](#simple-editor-dsl) (not yet available).
+- the **text** pane ([SimpleTextPaneComponent](#simpletextpanecomponent)), showing any of the versions of the text.
+- the **operations** pane ([SimpleOperationsPaneComponent](#simpleoperationspanecomponent)), where all the operations are written in the [simple editor DSL](#simple-editor-dsl).
+
+The DSL text is generated from the operations of the store (whenever they change), and converted back into operations when the user stops typing (see [Conversion](#conversion)). The conversion provides the diagnostics shown in the operations pane, and the versions of the text shown in the text pane, computed in the browser by a `TextVersionSimulator`: so they always follow the DSL text, without running the operations in the backend.
+
+When the caret rests on the lines of an operation, the text pane shows the input version of that operation, highlighting the text it refers to (its target, and the destination of a move or swap). Users can still pick another version: highlights are shown only in the operation's input version.
+
+Completions of references suggest the words of the input text of the operation being written: when it cannot be converted yet (e.g. while typing it), this is its explicit input version (`(vN)`), if any, else the output of the operation before it.
+
+🚧 The operations edited here are not yet saved into the store: until then, running the operations runs those of the store.
 
 Changes affecting the state of the snapshot editor (a new base text, a run) are emitted rather than applied, so that the snapshot editor keeps all its state consistent.
+
+### SimpleOperationsPaneComponent
+
+- 🔑 `SimpleOperationsPaneComponent`
+- 🚩 `gve-simple-operations-pane`
+- ▶️ input:
+  - `context` (`DslLanguageContext`): the data for completions and hovers: feature names, values, preset properties, value SVGs, and multi-valued features; source IDs and types; version tags; group IDs; and a function getting the input text of the operation at a line.
+  - `diagnostics` (`DslDiagnostic[]`): the diagnostics to show as markers.
+  - `theme` (`SimpleOperationsTheme`: `auto`, `light`, `dark`; default `auto`): `auto` follows the CSS `color-scheme` of the page (as set by M3 themes for dark mode), or else the system preference. Monaco themes are global, so all the editors in a page share the same theme.
+  - `caretDebounce` (`number`, default 250): the time (ms) the caret must rest on a line before notifying it.
+- 🔁 model:
+  - `text` (`string`): the DSL text.
+- 🔥 output:
+  - `caretLineChange` (`number`): the caret moved to another line, and rested there (the latest move wins).
+
+A Monaco code editor for the [simple editor DSL](#simple-editor-dsl), with:
+
+- **syntax highlighting**, with a light and a dark theme (`GVE_DSL_THEMES`).
+- **completions** (CTRL+Space, or automatic while typing): at the start of a line, verbs, version tags, and the characters starting sources, features, groups, and comments; in operations, the keywords which can follow, and the words of the operation's input text for references (quoted when needed); in features, feature names (showing labels, inserting IDs, with the operator of their preset set policy), operators, and values (with their SVG previews); in sources, source IDs and types; in groups, the groups already used. Picking a suggestion followed by others (e.g. a verb or a feature name) suggests again.
+- **hovers** describing verbs, keywords, tags, ranks, coordinates, features and their values (with SVG previews), and sources.
+- **diagnostics**, shown as markers.
+- a **status bar** with the caret position; the counts of errors and warnings (click to go to the next problem); and the tokens which can follow the caret: click one to insert it (placeholders like `N` just tell what to type).
+
+Monaco is loaded by `@jean-merelis/ngx-monaco-editor`, from `/vs` unless the app provides its own loader (see [Requirements](#requirements)). The pane registers the DSL in Monaco once (`registerGveDsl`), and gives each editor its own context (`setDslModelContext`). `getEditor()` and `getMonaco()` give access to the editor once ready; `goTo(line, column)` moves the caret.
 
 ### SimpleTextPaneComponent
 
@@ -683,6 +732,8 @@ Operations failing in the simulation are reported as errors, as they would make 
   - `dslToOperations(doc, baseText, options?)`: convert a parsed document into operations, given the base text nodes. It returns the `operations`, the simulated `steps` (input and output tags, and the referenced spans of each operation), all the `diagnostics` (reference errors and warnings, execution errors), and the `simulator`. Options: `originals` (the operations to preserve, see [Conversion](#conversion)), `newId` (the ID generator of new operations), `refService`.
   - `operationsToDsl(baseText, operations, refService?)`: convert operations into DSL `text`, with the `lines` of each operation, and the `simulator`.
   - `TextVersionSimulator`: simulate the execution of operations on a base text (`new TextVersionSimulator(nodes)` or `fromString(text)`): `execute(operation)` runs an operation, returning its `SimulationStep` (tags, referenced spans, `error`, or `skipped` for an add without text); then `getIds(tag)`, `getText(tag)`, `tags`, `lastTag`, `getNextTag(tag)`, `resolveCoords(tag, at, run, asIndex)`.
+  - language services (pure functions, without Monaco), given a `DslLanguageContext`: `getDslSuggestions(line, column, lineNumber, context)` gets the completions (`DslSuggestion`: `label`, `insertText` with an optional `$0` caret marker, `kind`, `detail`, `documentation`, `svg`, `retrigger`) of a line at the caret, with the text they replace, and the `hints` about what can follow; `getDslHover(line, column, context)` describes the token at a column; `getDslTextWords(text)` gets the distinct words of a text; `getDslGroupIds(text)` gets the groups used in a DSL text.
+  - Monaco integration: `registerGveDsl(monaco)` registers the language (`GVE_DSL_LANGUAGE_ID`, with `GVE_DSL_MONARCH` tokens and `GVE_DSL_CONFIGURATION`), its themes, and its completion and hover providers, which get the context of each model from `setDslModelContext(model, contextFn)`; `toMarkers(diagnostics)` converts diagnostics into markers.
   - `tokenizeDslLine`, `unescapeDslString`, `formatDslString`, `escapeDslString`, `formatTextRef`, `formatDslCoords`, `formatDslFeature`, `formatDslSource`, `formatDslOperationHead`: the lower-level tokenizer and writer functions.
 
 ## Dependencies
@@ -691,3 +742,4 @@ Operations failing in the simulation are reported as errors, as they would make 
 - [@myrmidon/gve-snapshot-rendition](https://www.npmjs.com/package/@myrmidon/gve-snapshot-rendition): the snapshot rendition.
 - [@myrmidon/ngx-tools, @myrmidon/ngx-mat-tools](https://github.com/vedph/ngx-tools).
 - [gsap](https://gsap.com/) for animations; [nanoid](https://github.com/ai/nanoid) for IDs.
+- [monaco-editor](https://microsoft.github.io/monaco-editor/) and [@jean-merelis/ngx-monaco-editor](https://github.com/jean-merelis/ngx-monaco-editor) for the operations pane of the simple editor.

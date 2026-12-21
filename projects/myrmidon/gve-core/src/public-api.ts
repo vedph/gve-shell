@@ -14,6 +14,8 @@ export * from './lib/components/feature-set-view/feature-set-view.component';
 export * from './lib/components/operation-source-editor/operation-source-editor.component';
 export * from './lib/components/searchable-select/searchable-select.component';
 export * from './lib/components/simple-editor/simple-editor.component';
+export * from './lib/components/simple-operations-pane/dsl-monaco';
+export * from './lib/components/simple-operations-pane/simple-operations-pane.component';
 export * from './lib/components/simple-text-pane/simple-text-pane.component';
 export * from './lib/components/snapshot-editor/snapshot-editor.component';
 export * from './lib/components/snapshot-editor/snapshot-editor-store';
@@ -31,6 +33,7 @@ export * from './lib/services/settings.service';
 export * from './lib/services/text-ref.service';
 
 export * from './lib/dsl/dsl-converter';
+export * from './lib/dsl/dsl-language';
 export * from './lib/dsl/dsl-model';
 export * from './lib/dsl/dsl-parser';
 export * from './lib/dsl/dsl-tokenizer';
