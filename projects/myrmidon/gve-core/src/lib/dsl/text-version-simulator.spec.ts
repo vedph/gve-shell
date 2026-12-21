@@ -108,11 +108,11 @@ describe('TextVersionSimulator', () => {
       expect(sim.getText('v1')).toBe('acd');
     });
 
-    it('should fail replacing more characters with nothing', () => {
+    it('should replace more characters with nothing, deleting them', () => {
       const sim = TextVersionSimulator.fromString('abcd');
       const step = sim.execute(op(OperationType.replace, 2, 2, { value: '' }));
-      expect(step.error).toContain('use delete');
-      expect(sim.getText('v1')).toBe('abcd');
+      expect(step.error).toBeUndefined();
+      expect(sim.getText('v1')).toBe('ad');
     });
 
     it('should delete', () => {
@@ -158,10 +158,13 @@ describe('TextVersionSimulator', () => {
       expect(step.error).toBe('The move target is inside the moved text');
     });
 
-    it('should fail moving a character after its preceding one', () => {
+    it('should keep a text already in place', () => {
       const sim = TextVersionSimulator.fromString('abcd');
-      const step = sim.execute(op(OperationType.moveAfter, 2, 1, { to: 1 }));
-      expect(step.error).toBe('The text is already after the target');
+      const after = sim.execute(op(OperationType.moveAfter, 2, 1, { to: 1 }));
+      expect(after.error).toBeUndefined();
+      expect(sim.getText('v1')).toBe('abcd');
+      sim.execute(op(OperationType.moveBefore, 2, 2, { to: 4 }));
+      expect(sim.getText('v2')).toBe('abcd');
     });
 
     it('should swap', () => {

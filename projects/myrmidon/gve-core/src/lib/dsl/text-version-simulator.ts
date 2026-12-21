@@ -325,17 +325,7 @@ export class TextVersionSimulator {
       case OperationType.delete: {
         const span = coords(op.at, op.run, op.atAsIndex);
         spans.push(span);
-        // the backend fails replacing more characters with nothing
-        if (
-          op.type === OperationType.replace &&
-          !op.value &&
-          span.length > 1
-        ) {
-          throw new Error(
-            'Replacing more characters with nothing is not supported: ' +
-              'use delete',
-          );
-        }
+        // replacing with nothing is deleting
         const value =
           op.type === OperationType.replace ? this.newIds(op.value ?? '') : [];
         const output = [...input];
@@ -366,15 +356,7 @@ export class TextVersionSimulator {
         if (to.index >= span.index && to.index < span.index + span.length) {
           throw new Error('The move target is inside the moved text');
         }
-        // the backend drops a single character moved right after the
-        // character preceding it, rather than doing nothing
-        if (
-          op.type === OperationType.moveAfter &&
-          span.length === 1 &&
-          to.index === span.index - 1
-        ) {
-          throw new Error('The text is already after the target');
-        }
+        // a text already in place is not moved
         const moved = input.slice(span.index, span.index + span.length);
         const toId = input[to.index];
         const output = [...input];
@@ -442,7 +424,7 @@ export class TextVersionSimulator {
     const input = this._versions.get(inputTag);
     let output: number[];
     if (outputTag !== inputTag && this._versions.has(outputTag)) {
-      // the backend would merge two different versions under the same tag
+      // the backend refuses to write into another existing version
       step.error = `The output version ${outputTag} already exists`;
       output = input ? [...input] : [];
     } else if (!input) {

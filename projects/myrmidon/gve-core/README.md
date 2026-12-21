@@ -597,11 +597,7 @@ Conversely, operations are written with the most readable references which unamb
 
 Converting the DSL back, the original operations (`originals`, matched by position) keep their ID, and whatever the DSL does not express (e.g. `noTraceFeatures`), or expresses in an equivalent way (e.g. coordinates as indexes resolving to the same nodes). So, unchanged operations stay equal to their originals: converting operations into DSL and back gives the same operations.
 
-Operations failing in the simulation are reported as errors. Besides invalid operations, these include some which make the backend fail or produce wrong results:
-
-- reusing an existing version as an explicit output tag, from another input.
-- replacing more characters with an empty text (use `delete`).
-- moving a character after the one preceding it (which does nothing).
+Operations failing in the simulation are reported as errors, as they would make the backend fail: e.g. references not found, a move into the moved text, overlapping swaps, or an explicit output tag reusing an existing version (from another input), which would merge two texts. The simulation mirrors the backend from its version fixing the chain bugs found while developing the simple editor (see the CHANGELOG).
 
 ## Services
 
