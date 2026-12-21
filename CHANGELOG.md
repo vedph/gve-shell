@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-21: 🆕 the simple editor DSL, a readable line-based language for operations, where operations refer to text by searching it in their input version (e.g. `replace "sample" with "test"`, `add "." after 2 "lines"`, `delete e in "sample"`), rather than by node IDs; with sources, features, groups, version tags, and ranks. It is converted into operations and back in the browser, losslessly. This is the core of the coming simple editor (each covered by tests; see the new _Simple Editor DSL_ section of the library README):
+  - 🆕 `parseDsl`: the DSL parser, with per-line diagnostics; `dslToOperations` and `operationsToDsl`: conversion between DSL and operations, resolving references to node IDs, and writing the most readable unambiguous references. Original operations keep their ID and what the DSL does not express.
+  - 🆕 `TextVersionSimulator`: executes operations on the text in the browser, like the backend, node IDs and version tags included, so that references are resolved without calling the backend.
+  - 🆕 `TextRefService`: a generic, reusable service converting between text references (found by searching text, with ordinals, containers, lines, and counting from the end) and text spans, and building the most readable unambiguous reference to a span.
 - 2026-12-21: `SnapshotEditorComponent` layout and shared state, preparing a second, simpler editor (each covered by tests):
   - the editor has a definite height (new `height` input, default `85vh`), filled by two panes separated by a splitter which resizes them: the editors on top, and the rendition at the bottom. The size of the panes is saved in the browser's local storage.
   - the editors are in two tabs: _simple_ (not yet available) and _advanced_, which is the previous editor, unchanged. Switching tabs keeps the data, as the editors share it; the rendition is shared too, and never recreated. The new `initialEditor` input sets the editor shown first (default `advanced`). `Alt+Shift+N` adds an operation only in the advanced editor.

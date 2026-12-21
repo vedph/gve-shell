@@ -26,6 +26,14 @@ export * from './lib/services/gve-api.service';
 export * from './lib/services/gve-base-text.service';
 export * from './lib/services/gve-graphviz.service';
 export * from './lib/services/settings.service';
+export * from './lib/services/text-ref.service';
+
+export * from './lib/dsl/dsl-converter';
+export * from './lib/dsl/dsl-model';
+export * from './lib/dsl/dsl-parser';
+export * from './lib/dsl/dsl-tokenizer';
+export * from './lib/dsl/dsl-writer';
+export * from './lib/dsl/text-version-simulator';
 
 export * from './lib/utils/feature-clipboard';
 export * from './lib/utils/keyboard-shortcuts';

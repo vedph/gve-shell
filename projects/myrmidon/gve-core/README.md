@@ -61,7 +61,7 @@ Text is modeled as a sequence of **character nodes** (`CharNode`), each represen
 
 An operation (`CharChainOperation`) transforms an input version into an output version: its `type` (`OperationType`) is one of `replace`, `delete`, `addBefore`, `addAfter`, `moveBefore`, `moveAfter`, `swap`, `annotate`. It applies to `run` nodes starting from the node with ID `at` (or at index `at` when `atAsIndex` is true); moves and swaps also have `to` (`toAsIndex`) and `toRun`; replacements and additions have a `value`. Each operation reads from `inputTag` and writes to `outputTag`; the base text is version `v0` (`BASE_TEXT_TAG`). An operation can also carry `features` (`OperationFeature[]`), `sources` (`OperationSource[]`, e.g. witnesses), `rank`, and `groupId`.
 
-Operations can also be written in a textual DSL, which the backend parses (see the batch operation editor).
+Operations can also be written in two textual DSLs: the compact DSL of the backend, which parses it (see the batch operation editor); and the more readable [simple editor DSL](#simple-editor-dsl), parsed in the browser, which refers to text by searching it rather than by node IDs.
 
 ### Features
 
@@ -473,6 +473,136 @@ As for the SVG code:
 - it is displayed as an image (via `svgToDataUri`), so it can neither run scripts nor load external resources, nor interfere with the page. Should your app have a content security policy, it must allow `img-src data:`.
 - nothing is shown for malformed code.
 
+## Simple Editor DSL
+
+The simple editor DSL is a line-based language for operations, designed to be written by hand: rather than by node IDs, operations refer to text by searching it in their input version, e.g. `replace "sample" with "test"`. It is converted into operations (and back) in the browser, by simulating the versions produced by the operations: each operation's references are resolved against its input text.
+
+### Lines
+
+Each line is one of these, according to its first non-whitespace character:
+
+- blank, or `#` (comment): ignored.
+- `$`: a **source** line.
+- `-`: a **feature** of the operation above.
+- `@`: the **group** of the operation above.
+- anything else: an **operation** line.
+
+Tokens are separated by whitespace (any amount). Indentation is free: by convention, feature and group lines are indented by 2 spaces.
+
+### Strings
+
+A `STRING` is a bare word without whitespace, or a quoted string: `"..."`, with escapes `\"` (quote), `\\` (backslash), `\n` (LF), `\t` (tab); CR is ignored. Quotes are required when the text:
+
+- includes whitespace, quotes, or backslashes, or is empty (`""`).
+- is a keyword (`annotate`, `add`, `replace`, `delete`, `move`, `swap`, `before`, `after`, `with`, `in`, `at`, `from`, `end`). Keywords are case-sensitive.
+- is a number (which would be read as an ordinal, see below), or starts with `(`, `[`, or `^`.
+
+### Operations
+
+```txt
+annotate [REF]
+add STRING before|after REF
+replace REF with STRING
+delete REF
+move REF before|after REF
+swap REF with REF
+```
+
+- `annotate` without `REF` annotates the whole text (a global annotation).
+- `add` refers to the character before or after which the text is added: the first character of its `REF` for `before`, the last one for `after`. So `add "." after "lines"` adds a dot after the `s` of `lines`. The same holds for the target of `move`.
+- an add with an empty text is not allowed (the backend would skip it).
+
+An operation line can be prefixed by **version tags**, and suffixed by a **rank**:
+
+- `(vIN)`: the input version, when different from the default (the output of the previous operation), e.g. `(v2) annotate sample`. This is used for branching.
+- `(vIN:vOUT)` or `(:vOUT)`: also an explicit output version, which is usually automatic.
+- `^N` at the end of the line: the rank, e.g. `delete "," at 3 ^2`.
+
+### References
+
+A `REF` finds a span of the input text:
+
+```txt
+[ORDINAL] STRING [in [ORDINAL] STRING] [at|from LINE] [from end]
+```
+
+- `STRING` is the text to find. Search is case-sensitive, and finds overlapping matches too.
+- `ORDINAL` (1-N) picks one of its occurrences, counting from the text start, or from its end with `from end`. A number is an ordinal only when followed by a string: `delete 12` deletes the text `12`, while `delete 2 "12"` deletes its second occurrence.
+- `in STRING` finds the text inside a container text, which is found first. The container can have its own ordinal; the ordinal of the text counts inside the container.
+- `at LINE` limits the search to a line (1-N), `from LINE` starts it from that line. With a container, the line and `from end` apply to the container search.
+- qualifiers (`at`, `from`, `from end`) can be in any order.
+- `[ATxRUN]` (node IDs) or `[@ATxRUN]` (0-based character indexes) are **coordinates** rather than a search; the run is optional (`[12]`, `[@0x4]`). Coordinates are used when a search cannot express the reference, e.g. for an annotation of nodes no longer present in its input.
+
+For example, given this text:
+
+```txt
+This is a sample text,
+used to provide some lines
+and not meaningful at all,
+counting four lines and a
+half.
+```
+
+- `2 "and"` is the second `and`, in line 4.
+- `1 "and" from end` is the same.
+- `e in "sample"` is the last letter of `sample`.
+- `"and" at 4` is the `and` in line 4.
+
+A reference with more matches and no ordinal is resolved to the first one (the last one with `from end`), with a warning.
+
+### Sources
+
+A source line is `$ID:TYPE[:RANK][:NOTE]`, e.g. `$goethe:hand:1:A note about the source.`:
+
+- `ID` and `TYPE` must be quoted when including `:` or whitespace.
+- `RANK` is a number (0 = none).
+- `NOTE` is the rest of the line. It must be quoted to preserve leading or trailing spaces or LF; a note starting with a number needs an explicit rank, e.g. `$a:b:0:12: x`.
+
+Source lines apply to all the operations following them: consecutive source lines make a set of sources, which is replaced by the next source lines after an operation. A `$` alone clears the sources.
+
+### Features and Groups
+
+A feature line is `- [!][*]NAME[^][=|:=|==VALUE]`:
+
+- `!` negated, `*` global (in any order); `^` short-lived.
+- the operator is the set policy: `=` multiple, `:=` single, `==` single-first (see [Features](#features)).
+- `VALUE` is a `STRING`; it can be omitted (empty value) with `=`, e.g. `- !color` to remove the `color` features.
+
+A group line is `@GROUP`, e.g. `@my-group` (at most one per operation).
+
+### Example
+
+```txt
+# A comment
+$goethe:hand:1:A note about the source.
+
+replace "sample" with "test"
+  - color=red
+  - *log="Replace \"sample\" with \"test\"."
+  @my-group
+add "." after "lines"
+  - color=blue
+
+$
+delete "," at 3
+  - color=blue
+  - *version^="alpha"
+```
+
+### Conversion
+
+The DSL is converted into operations (`dslToOperations`), and operations into DSL (`operationsToDsl`), via the text version simulator (`TextVersionSimulator`). This executes the operations on the text in the browser, like the backend does, including the node IDs: base nodes keep their IDs, and each inserted character gets the next ID after the maximum, in order (one node per UTF-16 code unit, like in the backend). So, each reference is resolved in the input text of its operation, and converted into node IDs (`at`/`run`, `to`/`toRun`), without calling the backend.
+
+Conversely, operations are written with the most readable references which unambiguously resolve to their coordinates (see `TextRefService.build`): e.g. `sample`, or `lines at 2` when `lines` occurs more than once, or `e in sample`; or coordinates, when the text cannot express them. An explicit output tag is written only when different from the automatic one.
+
+Converting the DSL back, the original operations (`originals`, matched by position) keep their ID, and whatever the DSL does not express (e.g. `noTraceFeatures`), or expresses in an equivalent way (e.g. coordinates as indexes resolving to the same nodes). So, unchanged operations stay equal to their originals: converting operations into DSL and back gives the same operations.
+
+Operations failing in the simulation are reported as errors. Besides invalid operations, these include some which make the backend fail or produce wrong results:
+
+- reusing an existing version as an explicit output tag, from another input.
+- replacing more characters with an empty text (use `delete`).
+- moving a character after the one preceding it (which does nothing).
+
 ## Services
 
 - `GveApiService`: the backend API (`apiUrl`). Each method returns an `Observable<ResultWrapper<T>>`, with either `result` or `error`:
@@ -487,6 +617,11 @@ As for the SVG code:
   - `result` (the `CharChainResult` of the last run) and `busy`.
   - `run(text, operations, beforeResult?)`: run operations via the API. A new run cancels the one in progress, so that the latest data always win; non-fatal errors and unknown input versions are reported in a snackbar. `cancelRun()` cancels it; `clearResult()` also clears the result.
   - `snapshotToDraft(snapshot)` is the function building a draft from a snapshot.
+- `TextRefService`: converts between text references (`TextRef`: a text found by searching it, as in the [simple editor DSL](#references)) and spans of text (`TextSpan`: `index` and `length`). Its methods are pure, so it can also be used via `new TextRefService()`:
+  - `resolve(text, ref)`: the `TextRefResolution`, with the `span` (and the `container` span, if any), or an `error`; plus a `warning` for an ambiguous reference resolved to its first match.
+  - `build(text, span, options?)`: the most readable reference resolving exactly to the span with no ambiguity, i.e. the one with the lowest `getRefCost`. Candidates are the plain text, optionally at its line; the text with an ordinal, counting from the start or the end; and the text in a container expanded by whole words or single characters on each side (up to `maxContainerLength`, default 60). With an `anchor` (`start` or `end`), the span is the anchor character, and the reference can extend to the end or start of its word: so the anchor of an add after the last letter of `lines` is `lines`.
+  - `findAll(text, needle)` (overlapping matches), `getLineStarts(text)`, `getLineAt(lineStarts, index)`.
+  - `spanToCoords(ids, span)`, `coordsToSpan(ids, at, run)`: convert between spans and node coordinates in a version, given its node IDs.
 - `GveGraphvizService`: `generateGraph(chain, tags?, rankdir?)` builds a Graphviz DOT graph of a chain (`GraphvizRankdir`, default `LR`).
 - `SettingsService`: key/value settings, optionally persisted to local storage (`set`, `setFrom`, `contains`, `getKeys`, `remove`, `clear`).
 
@@ -496,7 +631,13 @@ As for the SVG code:
 - `BASE_TEXT_TAG` (`v0`), `getUnknownInputStepIndexes(steps)`: the indexes of the steps whose input version does not exist at their point of the chain.
 - `mergePastedFeatures`, `featuresToClipboardText`, `parseClipboardFeatures`: copy and paste of features.
 - `svgToDataUri(svg, viewMode)`, `DEFAULT_SVG_VIEW_BOX`: SVG codes as data URIs.
-- `getOperationsWithLineFeeds(operations)`: the indexes of the operations whose values have line feeds, which the DSL cannot represent.
+- `getOperationsWithLineFeeds(operations)`: the indexes of the operations whose values have line feeds, which the backend DSL cannot represent.
+- simple editor DSL (see [Simple Editor DSL](#simple-editor-dsl)):
+  - `parseDsl(text)`: parse DSL text into a `DslDocument`: its `operations` (`DslOperation`, with their references still unresolved, and their `headLine` to `endLine` lines), the kind of each line (`lines`), and the syntax `diagnostics` (`DslDiagnostic`: `severity`, `message`, and `span` with 1-based line and columns). Each line is parsed independently, so an error does not affect the others. `getDslOperationAtLine(doc, line)` gets the index of the operation including a line.
+  - `dslToOperations(doc, baseText, options?)`: convert a parsed document into operations, given the base text nodes. It returns the `operations`, the simulated `steps` (input and output tags, and the referenced spans of each operation), all the `diagnostics` (reference errors and warnings, execution errors), and the `simulator`. Options: `originals` (the operations to preserve, see [Conversion](#conversion)), `newId` (the ID generator of new operations), `refService`.
+  - `operationsToDsl(baseText, operations, refService?)`: convert operations into DSL `text`, with the `lines` of each operation, and the `simulator`.
+  - `TextVersionSimulator`: simulate the execution of operations on a base text (`new TextVersionSimulator(nodes)` or `fromString(text)`): `execute(operation)` runs an operation, returning its `SimulationStep` (tags, referenced spans, `error`, or `skipped` for an add without text); then `getIds(tag)`, `getText(tag)`, `tags`, `lastTag`, `getNextTag(tag)`, `resolveCoords(tag, at, run, asIndex)`.
+  - `tokenizeDslLine`, `unescapeDslString`, `formatDslString`, `escapeDslString`, `formatTextRef`, `formatDslCoords`, `formatDslFeature`, `formatDslSource`, `formatDslOperationHead`: the lower-level tokenizer and writer functions.
 
 ## Dependencies
 
