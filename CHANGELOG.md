@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Upgrading consumers
+
+What to do in an app consuming this release of `@myrmidon/gve-core` (e.g. `cadmus-gve-app`). Nothing is needed beyond this list: the API changes of this release are all additions.
+
+1. **Backend**: use the GVE backend version with the chain fixes (`Gve` repository, branch `fix-chain-bugs`, to be merged and released). The simple editor computes text versions in the browser, mirroring the fixed backend: with an older backend, its text references may be resolved wrongly, and after each run the editor warns that the versions simulated in the browser differ from the backend.
+2. **Dependencies**: add or update these packages in the app's `package.json`:
+   - ⚠️ new peer dependencies: `monaco-editor` (`^0.47.0`) and `@jean-merelis/ngx-monaco-editor` (`^21.0.0`).
+   - `@myrmidon/cadmus-text-segment` `^0.0.5`. Caret ranges on `0.0.x` versions match a single version: so `^0.0.3` or `^0.0.4` do not get it, and gve-core's peer dependency must be raised to `^0.0.5` when releasing it (it is still `^0.0.4`, until 0.0.5 is published). 0.0.5 gives an accessible name to whitespace characters in the text views (they had a blank `aria-label`, failing the axe rule `aria-toggle-field-name`).
+   - `@myrmidon/gve-snapshot-rendition` `^2.1.0` (the peer range `^2.0.11` accepts it, but older versions do not follow dark mode; consider raising gve-core's peer dependency to `^2.1.0`).
+3. **Monaco**: serve the `min/vs` folder of `monaco-editor` at the app's `/vs`, e.g. with this asset in `angular.json`: `{ "glob": "**/*", "input": "node_modules/monaco-editor/min/vs", "output": "vs" }`; or provide your own `NGX_MONACO_LOADER_PROVIDER` pointing elsewhere (see _Requirements_ in the library README). An app already providing a Monaco loader for other editors needs nothing else: the simple editor uses it.
+4. **Layout**: `SnapshotEditorComponent` now has a definite height, filled by its panes (new `height` input, default `85vh`). Set `height` if this does not fit the page (e.g. a different value inside a card with other content). Its close and save buttons moved to a toolbar beside the editor tabs, and the chain result view is inside the _advanced_ tab: adjust any test or style relying on the old structure. The new `initialEditor` input picks the editor shown first (default `advanced`, as before).
+5. **Dark mode**: the editor and the rendition follow the page's CSS `color-scheme`, as set by Angular Material M3 themes with `theme-type: color-scheme` (like `cadmus-gve-app`). An app switching its dark theme only via colors, without setting `color-scheme: dark`, should set it.
+6. **Content security policy**, if any: SVG previews are shown as images from `data:` URIs (`img-src data:`), and Monaco loads its scripts from `/vs`, and may start web workers from there (`script-src` and `worker-src` must allow them).
+
+For `cadmus-gve-app`: items 1 and 2 are required (it already serves Monaco at `/vs`, provides its loader, and uses `color-scheme`); its `cadmus-text-segment` dependency is still `^0.0.3`, below the `^0.0.4` already required by gve-core 8.1.0.
+
+### Changes
+
 - 2026-12-21: simple editor polish:
   - 🐛 `SimpleOperationsPaneComponent`: the SVG previews of feature values in hovers and completions were hardly visible in the dark theme (dark drawings on a dark surface): they now have a white background. `svgToDataUri` has a new optional `background` parameter.
   - the library README has a new _Editors_ concepts section, introducing the simple and advanced editors with a walkthrough of the simple editor, and a complete table of contents; the `renditionSettings` input of `SnapshotEditorComponent` is documented.
@@ -32,7 +50,7 @@
   - 🆕 `SnapshotEditorStore`: the state shared by the editors (draft, form, run result, busy), and the logic to run operations; provided by each snapshot editor. The rendition is updated from its result, whatever editor ran the operations.
   - 🆕 `SplitterComponent` (`gve-splitter`): a generic, accessible two-panes splitter, with keyboard support, local storage persistence, and optional stacking of columns when narrow.
   - 🐛 removing all the operations (or the base text) while a run was in progress let its stale result come back when it arrived: the run is now cancelled.
-  - removed dead code (`supplyOpNodes`, `setViewData`), whose results were never used, and the diagnostic logging of `multiValuedFeatureIds`.
+  - removed dead private code (`supplyOpNodes`, `setViewData`), whose results were never used, and the diagnostic logging of `multiValuedFeatureIds`.
   - accessibility: the operations list header has a hidden label for its actions column; the step texts in the steps map, which scroll, can be focused to scroll them with the keyboard.
 
 ## 8.1.0
