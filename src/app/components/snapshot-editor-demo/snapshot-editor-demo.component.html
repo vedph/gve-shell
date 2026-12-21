@@ -4,23 +4,35 @@
   </mat-card-header>
 
   <mat-card-content>
-    <gve-snapshot-editor
-      [debug]="options.debug().value()"
-      [renditionSettings]="settings()"
-      [snapshot]="snapshot()"
-      [featureDefs]="featureDefs()"
-      [sourceIds]="sourceIds()"
-      [sourceTypes]="sourceTypes()"
-      [multiValuedFeatureIds]="['r_hints']"
-      (snapshotChange)="onSnapshotChange($event!)"
-    />
+    <div class="options">
+      <mat-radio-group
+        [formField]="options.initialEditor"
+        aria-label="initial editor"
+      >
+        <span class="label">start with</span>
+        <mat-radio-button value="simple">simple editor</mat-radio-button>
+        <mat-radio-button value="advanced">advanced editor</mat-radio-button>
+      </mat-radio-group>
+      <mat-checkbox [formField]="options.debug">debug mode</mat-checkbox>
+    </div>
+    <!-- the initial editor is read once: recreate the editor when it changes -->
+    @for (mode of [options.initialEditor().value()]; track mode) {
+      <gve-snapshot-editor
+        [initialEditor]="mode"
+        [debug]="options.debug().value()"
+        [renditionSettings]="settings()"
+        [snapshot]="snapshot()"
+        [featureDefs]="featureDefs()"
+        [sourceIds]="sourceIds()"
+        [sourceTypes]="sourceTypes()"
+        [multiValuedFeatureIds]="['r_hints']"
+        (snapshotChange)="onSnapshotChange($event!)"
+      />
+    }
     <mat-expansion-panel [disabled]="!snapshot()" [expanded]="false">
       <mat-expansion-panel-header>
-        <mat-panel-title>result</mat-panel-title>
+        <mat-panel-title>saved snapshot</mat-panel-title>
       </mat-expansion-panel-header>
-      <div>
-        <mat-checkbox [formField]="options.debug">debug mode</mat-checkbox>
-      </div>
       <code>
         <pre>{{ snapshot() | json }}</pre>
       </code>

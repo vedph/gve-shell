@@ -1,6 +1,5 @@
 import { JsonPipe } from '@angular/common';
 import {
-  ChangeDetectionStrategy,
   Component,
   computed,
   inject,
@@ -16,6 +15,7 @@ import {
   MatCardTitle,
 } from '@angular/material/card';
 import { MatCheckbox } from '@angular/material/checkbox';
+import { MatRadioButton, MatRadioGroup } from '@angular/material/radio';
 import {
   MatExpansionPanel,
   MatExpansionPanelHeader,
@@ -28,6 +28,7 @@ import {
   LabeledId,
   Snapshot,
   SnapshotEditorComponent,
+  SnapshotEditorMode,
 } from '@myrmidon/gve-core';
 import {
   DEFAULT_SETTINGS,
@@ -45,13 +46,14 @@ import { AssetService } from '../../services/asset.service';
     MatCardHeader,
     MatCardTitle,
     MatCheckbox,
+    MatRadioButton,
+    MatRadioGroup,
     MatExpansionPanel,
     MatExpansionPanelHeader,
     MatExpansionPanelTitle,
     FormField,
     SnapshotEditorComponent,
   ],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './snapshot-editor-demo.component.html',
   styleUrl: './snapshot-editor-demo.component.scss',
 })
@@ -356,7 +358,12 @@ export class SnapshotEditorDemoComponent implements OnInit {
     ),
   }));
 
-  public readonly options = form(signal({ debug: true }));
+  public readonly options = form(
+    signal<{ debug: boolean; initialEditor: SnapshotEditorMode }>({
+      debug: true,
+      initialEditor: 'simple',
+    }),
+  );
 
   private readonly _asset = inject(AssetService);
 

@@ -241,10 +241,13 @@ function getCompletionKind(
 }
 
 /**
- * Get the Markdown showing the preview of an SVG, if valid.
+ * Get the Markdown showing the preview of an SVG, if valid. The preview has
+ * a white background, as hovers and suggestion details cannot be styled,
+ * and SVGs are usually drawn in dark colors: so it stays visible in the
+ * dark theme too.
  */
 export function getSvgMarkdown(svg?: string): string | undefined {
-  const uri = svgToDataUri(svg);
+  const uri = svgToDataUri(svg, 'contain', '#fff');
   return uri
     ? `<img src="${uri}" width="150" height="50" alt="preview">`
     : undefined;

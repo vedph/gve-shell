@@ -9,6 +9,7 @@
     - [Features](#features)
     - [Chain Result](#chain-result)
     - [Text Ranges](#text-ranges)
+    - [Editors](#editors)
   - [Requirements](#requirements)
   - [Components Map](#components-map)
   - [Components](#components)
@@ -20,15 +21,28 @@
     - [TextPeepholeComponent](#textpeepholecomponent)
     - [ChainResultViewComponent](#chainresultviewcomponent)
     - [StepsMapComponent](#stepsmapcomponent)
+    - [SimpleEditorComponent](#simpleeditorcomponent)
+    - [SimpleOperationsPaneComponent](#simpleoperationspanecomponent)
+    - [SimpleTextPaneComponent](#simpletextpanecomponent)
     - [BaseTextViewComponent](#basetextviewcomponent)
     - [BaseTextEditorComponent](#basetexteditorcomponent)
     - [FeatureSetEditorComponent](#featureseteditorcomponent)
     - [FeatureEditorComponent](#featureeditorcomponent)
     - [FeatureSetViewComponent](#featuresetviewcomponent)
     - [SvgValueViewComponent](#svgvalueviewcomponent)
+    - [SplitterComponent](#splittercomponent)
     - [SearchableSelectComponent](#searchableselectcomponent)
   - [Feature Definitions](#feature-definitions)
     - [Feature Value SVGs](#feature-value-svgs)
+  - [Simple Editor DSL](#simple-editor-dsl)
+    - [Lines](#lines)
+    - [Strings](#strings)
+    - [Operations](#operations)
+    - [References](#references)
+    - [Sources](#sources)
+    - [Features and Groups](#features-and-groups)
+    - [Example](#example)
+    - [Conversion](#conversion)
   - [Services](#services)
   - [Utilities](#utilities)
   - [Dependencies](#dependencies)
@@ -86,6 +100,23 @@ Running the operations on the backend (`GveApiService.runOperations`) gives a `C
 ### Text Ranges
 
 A `BaseTextRange` is `at` (the ID of the first node) and `run` (the count of nodes), counted in the text order of the version it refers to. Its textual form (coordinates) is `AT` for a single node, or `ATxRUN`, like `12x3` (see `CharNodeTextSegmenter`). Users pick ranges in text views, and use them to set the range of an operation.
+
+### Editors
+
+The snapshot editor offers two alternative editors of the same snapshot, in two tabs, sharing the same data and the same rendition (shown below them): users can switch between them at any time.
+
+- the **advanced** editor edits the operations one by one, in a form: the operation type, its range as node coordinates (picked in the text of its input version), its value, features, and sources. It can express everything, and inspect the result of each step.
+- the **simple** editor edits all the operations at once, as text in the [simple editor DSL](#simple-editor-dsl), beside the text of their versions. Operations refer to text by searching it, like `replace "sample" with "test"`, rather than by node IDs: so they can be read and written quickly, and their versions are computed in the browser while typing.
+
+A typical session with the simple editor:
+
+1. enter the base text in the text pane, if there is none (setting a new base text removes all the operations).
+2. write the operations in the operations pane. Completions (CTRL+Space) suggest what can follow: verbs, keywords, the words of the text the operation applies to, feature names and values (with their labels and SVG previews), sources, and groups; the status bar below the editor shows the same hints, to be inserted by clicking them. Hovering a token explains it.
+3. place the caret on an operation: the text pane shows its input version, highlighting the text it refers to. So you can check each operation, or pick any other version to look at.
+4. fix the problems reported in the editor (underlined, and counted in its status bar): e.g. text not found, or an ambiguous reference (more matches, the first one is used).
+5. run the operations (in the text pane, or with `Alt+Shift+R`) to see their rendition.
+
+Whenever its text is valid, the simple editor saves its operations into the snapshot being edited, so the advanced editor shows them too; and whenever the advanced editor changes the operations, the simple editor rewrites its text. Operations keep their identity (and whatever the DSL does not express) while they are edited as text.
 
 ## Requirements
 
@@ -181,6 +212,7 @@ Legend: ▶️ input, 🔁 two-way model (`[(name)]`), 🔥 output.
   - `multiValuedFeatureIds` (`string[]`, default `['r_hints']`): multi-valued features.
   - `svgValueSize` (`SvgViewSize`, default 150x50), `svgValueViewMode` (`SvgViewMode`, default `contain`): see [value SVGs](#feature-value-svgs).
   - `sourceIds`, `sourceTypes` (`LabeledId[]`): closed lists for operation sources.
+  - `renditionSettings` (`GveRenditionSettings`): the settings of the snapshot rendition (`gve-snapshot-rendition`).
   - `opListMaxHeight` (`string`, default `50vh`): max height of the operations list, which scrolls when longer; empty for no limit.
   - `textMaxHeight` (`string`, default `50vh`): max height of the base text view.
   - `height` (`string`, default `85vh`): the height of the editor, as a CSS value. The editor needs a definite height, which its panes fill.
@@ -357,7 +389,7 @@ A Monaco code editor for the [simple editor DSL](#simple-editor-dsl), with:
 
 - **syntax highlighting**, with a light and a dark theme (`GVE_DSL_THEMES`).
 - **completions** (CTRL+Space, or automatic while typing): at the start of a line, verbs, version tags, and the characters starting sources, features, groups, and comments; in operations, the keywords which can follow, and the words of the operation's input text for references (quoted when needed); in features, feature names (showing labels, inserting IDs, with the operator of their preset set policy), operators, and values (with their SVG previews); in sources, source IDs and types; in groups, the groups already used. Picking a suggestion followed by others (e.g. a verb or a feature name) suggests again.
-- **hovers** describing verbs, keywords, tags, ranks, coordinates, features and their values (with SVG previews), and sources.
+- **hovers** describing verbs, keywords, tags, ranks, coordinates, features and their values (with SVG previews, on a white background so that they are visible in the dark theme too), and sources.
 - **diagnostics**, shown as markers.
 - a **status bar** with the caret position; the counts of errors and warnings (click to go to the next problem); and the tokens which can follow the caret: click one to insert it (placeholders like `N` just tell what to type).
 
@@ -739,7 +771,7 @@ Operations failing in the simulation are reported as errors, as they would make 
 - `compareSimulation(baseText, operations, versionNodeIds)`: the differences (`SimulationMismatch`: `tag`, with the `simulated` and `actual` node IDs, undefined for a missing version) between the versions produced by the backend and those simulated by a `TextVersionSimulator`; empty when they match.
 - `BASE_TEXT_TAG` (`v0`), `getUnknownInputStepIndexes(steps)`: the indexes of the steps whose input version does not exist at their point of the chain.
 - `mergePastedFeatures`, `featuresToClipboardText`, `parseClipboardFeatures`: copy and paste of features.
-- `svgToDataUri(svg, viewMode)`, `DEFAULT_SVG_VIEW_BOX`: SVG codes as data URIs.
+- `svgToDataUri(svg, viewMode, background?)`, `DEFAULT_SVG_VIEW_BOX`: SVG codes as data URIs, optionally with a background color filling the whole image.
 - `getOperationsWithLineFeeds(operations)`: the indexes of the operations whose values have line feeds, which the backend DSL cannot represent.
 - simple editor DSL (see [Simple Editor DSL](#simple-editor-dsl)):
   - `parseDsl(text)`: parse DSL text into a `DslDocument`: its `operations` (`DslOperation`, with their references still unresolved, and their `headLine` to `endLine` lines), the kind of each line (`lines`), and the syntax `diagnostics` (`DslDiagnostic`: `severity`, `message`, and `span` with 1-based line and columns). Each line is parsed independently, so an error does not affect the others. `getDslOperationAtLine(doc, line)` gets the index of the operation including a line.

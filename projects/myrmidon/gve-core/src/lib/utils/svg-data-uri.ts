@@ -76,11 +76,15 @@ function getViewBoxFromSize(root: Element): string | undefined {
  * `{{r_fore-color}}` are replaced with `currentColor` in attributes, and with
  * their name in text.
  * @param viewMode The view mode.
+ * @param background The optional background color (a CSS color) of the
+ * whole image, e.g. to keep a dark drawing visible on a dark surface which
+ * cannot be styled (like a Monaco hover). The default is transparent.
  * @returns The data URI, or undefined if the code is empty or malformed.
  */
 export function svgToDataUri(
   svg: string | null | undefined,
   viewMode: SvgViewMode = 'contain',
+  background?: string,
 ): string | undefined {
   if (!svg?.trim()) {
     return undefined;
@@ -122,6 +126,16 @@ export function svgToDataUri(
     'preserveAspectRatio',
     viewMode === 'stretch' ? 'none' : 'xMidYMid meet',
   );
+  // the background of the root element fills the whole image, including
+  // the margins left by fitting the view box
+  if (background) {
+    const style = root.getAttribute('style');
+    root.setAttribute(
+      'style',
+      (style ? style.replace(/;?\s*$/, '; ') : '') +
+        `background-color: ${background}`,
+    );
+  }
 
   return (
     'data:image/svg+xml;charset=utf-8,' +

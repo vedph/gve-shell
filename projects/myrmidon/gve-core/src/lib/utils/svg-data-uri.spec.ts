@@ -4,8 +4,8 @@ import { DEFAULT_SVG_VIEW_BOX, svgToDataUri, SvgViewMode } from './svg-data-uri'
 
 const PREFIX = 'data:image/svg+xml;charset=utf-8,';
 
-function parse(svg: string, mode?: SvgViewMode): Element {
-  const uri = svgToDataUri(svg, mode)!;
+function parse(svg: string, mode?: SvgViewMode, background?: string): Element {
+  const uri = svgToDataUri(svg, mode, background)!;
   expect(uri.startsWith(PREFIX)).toBe(true);
   const doc = new DOMParser().parseFromString(
     decodeURIComponent(uri.substring(PREFIX.length)),
@@ -73,6 +73,22 @@ describe('svgToDataUri', () => {
     expect(ratio()).toBe('xMidYMid meet');
     expect(ratio('contain')).toBe('xMidYMid meet');
     expect(ratio('stretch')).toBe('none');
+  });
+
+  it('should have no background by default', () => {
+    expect(parse('<g/>').getAttribute('style')).toBeNull();
+  });
+
+  it('should set the background of the whole image', () => {
+    expect(parse('<g/>', 'contain', '#fff').getAttribute('style')).toBe(
+      'background-color: #fff',
+    );
+    // keeping the style of the svg root
+    expect(
+      parse('<svg style="opacity: 0.5"><g/></svg>', 'contain', 'red').getAttribute(
+        'style',
+      ),
+    ).toBe('opacity: 0.5; background-color: red');
   });
 
   it('should replace unresolved placeholders', () => {

@@ -280,6 +280,12 @@ describe('dsl-monaco', () => {
     reg.dispose();
   });
 
+  it('should get SVG markdown on a white background', () => {
+    const md = getSvgMarkdown('<g/>')!;
+    expect(md).toMatch(/^<img src="data:image\/svg\+xml/);
+    expect(decodeURIComponent(md)).toContain('background-color: #fff');
+  });
+
   it('should get no SVG markdown for invalid SVG', () => {
     expect(getSvgMarkdown('<g>')).toBeUndefined();
     expect(getSvgMarkdown(undefined)).toBeUndefined();

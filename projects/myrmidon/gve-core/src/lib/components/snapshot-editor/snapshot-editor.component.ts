@@ -131,10 +131,13 @@ function countLines(text: CharNode[]): number {
  * ways of editing the same data, each in its own tab: `simple` edits all the
  * operations as text, `advanced` edits them one by one in a form. Their data are
  * shared via a `SnapshotEditorStore`, provided by this component, so users can freely
- * switch between them; the single rendition is shared too. The toolbar can maximize
- * the editor to fill the whole browser window.
+ * switch between them; the single rendition is shared too. The simple editor saves
+ * its operations into the store whenever its text is valid: when it has errors,
+ * leaving it or saving asks users whether to discard its changes or stay to fix
+ * them. The toolbar can maximize the editor to fill the whole browser window.
  *
- * - ▶️ `snapshot` (`Snapshot`): the snapshot to edit.
+ * - 🔁 `snapshot` (`Snapshot`): the snapshot to edit, set to the edited snapshot
+ *   on save.
  * - ▶️ `batchOps` (`string`): the batch operations text to set for the editor.
  * - ▶️ `noSave` (`boolean`): true to disable saving.
  * - ▶️ `debug` (`boolean`): true to enable debug mode for view rendition.
@@ -151,9 +154,11 @@ function countLines(text: CharNode[]): number {
  * - ▶️ `height` (`string`): the height of the editor, as a CSS value (default 85vh). The editor needs a definite height, which its panes fill; when maximized, it fills the browser window.
  * - ▶️ `initialEditor` (`SnapshotEditorMode`): the editor to show first: `advanced` (default) or `simple`.
  *
- * Keyboard shortcuts: Alt+Shift+N adds a new operation (unless one is being edited), Alt+Shift+R runs all the operations.
- * - 🔥 `snapshotChange` (`Snapshot`): emitted when the user saves the edited snapshot.
  * - 🔥 `snapshotCancel` (`void`): emitted when the user cancels the snapshot editing.
+ *
+ * Keyboard shortcuts: Alt+Shift+N adds a new operation (in the advanced editor,
+ * unless one is being edited), Alt+Shift+R runs all the operations (in the simple
+ * editor, only when its text has no errors).
  */
 @Component({
   selector: 'gve-snapshot-editor',

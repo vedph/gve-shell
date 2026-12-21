@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-21: simple editor polish:
+  - 🐛 `SimpleOperationsPaneComponent`: the SVG previews of feature values in hovers and completions were hardly visible in the dark theme (dark drawings on a dark surface): they now have a white background. `svgToDataUri` has a new optional `background` parameter.
+  - the library README has a new _Editors_ concepts section, introducing the simple and advanced editors with a walkthrough of the simple editor, and a complete table of contents; the `renditionSettings` input of `SnapshotEditorComponent` is documented.
+  - demo: the snapshot editor page starts with the simple editor, and lets users pick the initial editor.
 - 2026-12-21: the simple editor saves its operations. Each covered by tests:
   - `SimpleEditorComponent`: whenever the edited DSL text converts into valid operations different from those of the store, they are emitted via the new `operationsChange` output, and the snapshot editor puts them into the store (running them with auto-run on). Operations keep their IDs (and what the DSL cannot express) while lines are inserted or removed, as their head lines are tagged with their IDs. The text is regenerated only when others change the operations, so it keeps the user's comments and layout. New methods `flush` (convert pending edits now, returning whether the text is valid) and `discard` (return to the last valid operations). Running is refused while the text has errors.
   - `SnapshotEditorComponent`: leaving the simple editor, or saving, while its text has errors asks whether to discard its changes or stay to fix them; valid pending edits are applied first. `Alt+Shift+R` in the simple editor runs only valid operations.

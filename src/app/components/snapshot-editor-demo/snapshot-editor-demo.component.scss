@@ -4,3 +4,15 @@ div#result {
   border: 1px solid var(--mat-sys-on-surface-variant);
   border-radius: 6px;
 }
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  margin-bottom: 8px;
+}
+.options .label {
+  color: var(--mat-sys-on-surface-variant);
+  margin-right: 4px;
+}
