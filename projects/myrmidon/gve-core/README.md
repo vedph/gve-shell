@@ -95,29 +95,47 @@ A `BaseTextRange` is `at` (the ID of the first node) and `run` (the count of nod
 
 ## Components Map
 
-```plantuml
-@startuml
-[snapshot editor] --> [snapshot text editor]
-[snapshot editor] --> [batch ops editor]
-[snapshot editor] --> [base text view]
-[snapshot editor] --> [chain op editor]
-[snapshot editor] --> [chain result view]
-[snapshot editor] --> [feature set editor]
-[snapshot editor] --> [snapshot rendition]
-[snapshot editor] --> [api service]
-[chain op editor] --> [feature set editor]
-[chain op editor] --> [op source editor]
-[chain op editor] --> [text peephole]
-[chain result view] --> [base text view]
-[chain result view] --> [feature set view]
-[chain result view] --> [steps map]
-[base text editor] --> [base text view]
-[base text editor] --> [feature set editor]
-[feature set editor] --> [feature editor]
-[feature editor] --> [svg value view]
-[feature editor] --> [searchable select]
-[base text view] --> [segmented text view]
-@enduml
+```mermaid
+flowchart LR
+  snapshot_editor["snapshot editor"]
+  snapshot_text_editor["snapshot text editor"]
+  batch_ops_editor["batch ops editor"]
+  base_text_view["base text view"]
+  chain_op_editor["chain op editor"]
+  chain_result_view["chain result view"]
+  feature_set_editor["feature set editor"]
+  snapshot_rendition["snapshot rendition"]
+  api_service["api service"]
+  op_source_editor["op source editor"]
+  text_peephole["text peephole"]
+  feature_set_view["feature set view"]
+  steps_map["steps map"]
+  base_text_editor["base text editor"]
+  feature_editor["feature editor"]
+  svg_value_view["svg value view"]
+  searchable_select["searchable select"]
+  segmented_text_view["segmented text view"]
+
+  snapshot_editor --> snapshot_text_editor
+  snapshot_editor --> batch_ops_editor
+  snapshot_editor --> base_text_view
+  snapshot_editor --> chain_op_editor
+  snapshot_editor --> chain_result_view
+  snapshot_editor --> feature_set_editor
+  snapshot_editor --> snapshot_rendition
+  snapshot_editor --> api_service
+  chain_op_editor --> feature_set_editor
+  chain_op_editor --> op_source_editor
+  chain_op_editor --> text_peephole
+  chain_result_view --> base_text_view
+  chain_result_view --> feature_set_view
+  chain_result_view --> steps_map
+  base_text_editor --> base_text_view
+  base_text_editor --> feature_set_editor
+  feature_set_editor --> feature_editor
+  feature_editor --> svg_value_view
+  feature_editor --> searchable_select
+  base_text_view --> segmented_text_view
 ```
 
 `snapshot rendition` is `gve-snapshot-rendition` from `@myrmidon/gve-snapshot-rendition`; `segmented text view` is `cadmus-segmented-text-view` from `@myrmidon/cadmus-text-segment`.
