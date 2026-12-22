@@ -1,6 +1,6 @@
 {
   "name": "@myrmidon/gve-core",
-  "version": "8.2.0",
+  "version": "8.2.1",
   "exports": {
     ".": "./src/public-api.ts"
   },
