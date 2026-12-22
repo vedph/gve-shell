@@ -1,5 +1,9 @@
 # History
 
+## Unreleased
+
+- 2026-12-22: 🐛 `SimpleOperationsPaneComponent`: the completion list kept showing its first suggestions after typing characters which start a new context within a word: e.g. after picking a feature name and typing `=`, it kept listing feature names (picking one dropped the `=`) instead of the feature values; and after `$id:` it kept the source IDs instead of the source types. The completion provider now marks its results as incomplete, so that the list is computed again at each keystroke.
+
 ## 8.2.0
 
 ### Upgrading consumers

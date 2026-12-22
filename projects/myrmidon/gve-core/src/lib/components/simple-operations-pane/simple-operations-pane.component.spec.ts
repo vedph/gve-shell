@@ -33,6 +33,7 @@ function createFakeMonaco() {
         position: unknown,
       ) => {
         suggestions: Record<string, unknown>[];
+        incomplete?: boolean;
       };
     };
     hover?: {
@@ -209,6 +210,8 @@ describe('dsl-monaco', () => {
       column: 5,
     });
     expect(result.suggestions.length).toBe(1);
+    // asked again while typing, e.g. for values after "name="
+    expect(result.incomplete).toBe(true);
     const item = result.suggestions[0];
     expect(item['label']).toEqual({ label: 'color', description: 'clr' });
     expect(item['insertText']).toBe('clr=');

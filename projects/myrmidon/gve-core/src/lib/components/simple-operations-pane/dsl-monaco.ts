@@ -321,6 +321,11 @@ export function registerGveDsl(monaco: MonacoAPI): void {
         suggestions: result.items.map((s, i) =>
           toCompletionItem(monaco, s, range, i),
         ),
+        // what can follow changes within a word: e.g. after "name=" come
+        // feature values, after "$id:" source types. A complete list would
+        // just be filtered while typing, keeping e.g. the feature names
+        // (picking one would then drop the "=" typed): ask again instead
+        incomplete: true,
       };
     },
   });
