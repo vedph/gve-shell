@@ -34,6 +34,7 @@ export * from './lib/services/text-ref.service';
 
 export * from './lib/dsl/dsl-converter';
 export * from './lib/dsl/dsl-language';
+export * from './lib/dsl/dsl-logs';
 export * from './lib/dsl/dsl-model';
 export * from './lib/dsl/dsl-parser';
 export * from './lib/dsl/dsl-tokenizer';

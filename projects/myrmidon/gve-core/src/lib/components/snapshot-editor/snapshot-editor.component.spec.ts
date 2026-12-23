@@ -10,7 +10,10 @@ import { DEFAULT_SETTINGS } from '@myrmidon/gve-snapshot-rendition';
 import { ComponentFixture } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 
-import { SnapshotEditorComponent } from './snapshot-editor.component';
+import {
+  SIMPLE_PANES_SWAPPED_KEY,
+  SnapshotEditorComponent,
+} from './snapshot-editor.component';
 import { FeatureSetEditorComponent } from '../feature-set-editor/feature-set-editor.component';
 import { ChainResultViewComponent } from '../chain-result-view/chain-result-view.component';
 import { SimpleEditorComponent } from '../simple-editor/simple-editor.component';
@@ -1478,6 +1481,49 @@ describe('SnapshotEditorComponent', () => {
       await fixture.whenStable();
       expect(host.classList).not.toContain('maximized');
       expect(host.style.height).toBe('500px');
+    });
+
+    it('should swap the panes of the simple editor, saving the choice', async () => {
+      localStorage.removeItem(SIMPLE_PANES_SWAPPED_KEY);
+      const { fixture, c } = await setup({
+        snapshot: SNAPSHOT(),
+        initialEditor: 'simple',
+      });
+      const host = fixture.nativeElement as HTMLElement;
+      const splitter = () =>
+        host.querySelector('gve-simple-editor gve-splitter')!;
+      const button = screen.getByRole('button', {
+        name: 'Swap text and operations panes',
+      });
+      expect(button).toHaveAttribute('aria-pressed', 'false');
+      expect(splitter().classList).not.toContain('swapped');
+
+      await userEvent.click(button);
+      await fixture.whenStable();
+      expect(button).toHaveAttribute('aria-pressed', 'true');
+      expect(splitter().classList).toContain('swapped');
+      expect(localStorage.getItem(SIMPLE_PANES_SWAPPED_KEY)).toBe('1');
+
+      // only in the simple editor
+      c.activeEditor.set('advanced');
+      fixture.detectChanges();
+      expect(
+        screen.queryByRole('button', {
+          name: 'Swap text and operations panes',
+        }),
+      ).toBeNull();
+      localStorage.removeItem(SIMPLE_PANES_SWAPPED_KEY);
+    });
+
+    it('should restore swapped panes from the local storage', async () => {
+      localStorage.setItem(SIMPLE_PANES_SWAPPED_KEY, '1');
+      const { c } = await setup({
+        snapshot: SNAPSHOT(),
+        initialEditor: 'simple',
+      });
+      expect(c.simplePanesSwapped()).toBe(true);
+      c.toggleSimplePanesSwapped();
+      expect(localStorage.getItem(SIMPLE_PANES_SWAPPED_KEY)).toBeNull();
     });
 
     it('should show the versions of the snapshot in the simple editor', async () => {

@@ -196,6 +196,30 @@ describe('SimpleEditorComponent', () => {
       expect(c.highlights()).toEqual([{ index: 1, length: 1 }]);
     });
 
+    it('should pass the position of the operation at the caret to the pane', async () => {
+      const { c, fixture } = await setup(SNAPSHOT());
+      const pane = fixture.debugElement.query(
+        (d) => d.componentInstance instanceof SimpleOperationsPaneComponent,
+      ).componentInstance as SimpleOperationsPaneComponent;
+      expect(pane.operationCount()).toBe(2);
+      c.caretLine.set(2);
+      fixture.detectChanges();
+      expect(pane.operationIndex()).toBe(1);
+      expect(pane.operationPosition()).toBe('2/2');
+      c.caretLine.set(9);
+      fixture.detectChanges();
+      expect(pane.operationIndex()).toBe(-1);
+      expect(pane.operationPosition()).toBe('-/2');
+    });
+
+    it('should swap the panes', async () => {
+      const { host, fixture } = await setup(SNAPSHOT(), { swapped: true });
+      fixture.detectChanges();
+      expect(host.querySelector('gve-splitter')!.classList).toContain(
+        'swapped',
+      );
+    });
+
     it('should not highlight when another version is picked', async () => {
       const { c, fixture } = await setup(SNAPSHOT());
       c.caretLine.set(2);
@@ -305,13 +329,23 @@ describe('SimpleEditorComponent', () => {
         ]),
       ).toBe(
         getOperationsKey([
-          { run: 2, at: 1, type: OperationType.delete, id: 'x', value: undefined },
+          {
+            run: 2,
+            at: 1,
+            type: OperationType.delete,
+            id: 'x',
+            value: undefined,
+          },
         ]),
       );
       expect(
-        getOperationsKey([{ id: 'x', type: OperationType.delete, at: 1, run: 2 }]),
+        getOperationsKey([
+          { id: 'x', type: OperationType.delete, at: 1, run: 2 },
+        ]),
       ).not.toBe(
-        getOperationsKey([{ id: 'x', type: OperationType.delete, at: 1, run: 1 }]),
+        getOperationsKey([
+          { id: 'x', type: OperationType.delete, at: 1, run: 1 },
+        ]),
       );
     });
 
@@ -330,7 +364,11 @@ describe('SimpleEditorComponent', () => {
       const ops = emitted[0];
       expect(ops.map((o) => o.id).slice(0, 2)).toEqual(['d', 'a']);
       expect(ops[2].id).toBeTruthy();
-      expect(ops[2]).toMatchObject({ type: OperationType.delete, at: 1, run: 1 });
+      expect(ops[2]).toMatchObject({
+        type: OperationType.delete,
+        at: 1,
+        run: 1,
+      });
       expect(store.form.operations().value().length).toBe(3);
       // the text is not regenerated from the store, which got its operations
       expect(c.text()).toBe(EDITED);

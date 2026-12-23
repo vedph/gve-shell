@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/angular';
+import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
+import { MatSlider, MatSliderThumb } from '@angular/material/slider';
 import { MatTooltip } from '@angular/material/tooltip';
 import { NGX_MONACO_LOADER_PROVIDER } from '@jean-merelis/ngx-monaco-editor';
 import {
@@ -11,6 +13,7 @@ import {
 import {
   GVE_DSL_LANGUAGE_ID,
   GVE_DSL_MARKER_OWNER,
+  GVE_DSL_THEME_DATA,
   GVE_DSL_THEMES,
   getSvgMarkdown,
   registerGveDsl,
@@ -161,6 +164,7 @@ function createFakeEditor(text: string, uri = 'inmemory://model/1') {
     /** Test helper: get the decorations. */
     getDecorations: () => decorations,
     focus: vi.fn(),
+    pushUndoStop: vi.fn(),
     trigger: vi.fn(),
     updateOptions: vi.fn(),
     revealLineInCenterIfOutsideViewport: vi.fn(),
@@ -171,6 +175,15 @@ function createFakeEditor(text: string, uri = 'inmemory://model/1') {
   };
   return { editor, model };
 }
+
+const PANE_IMPORTS = [
+  MatIcon,
+  MatIconButton,
+  MatSlider,
+  MatSliderThumb,
+  MatTooltip,
+  NgxMonacoEditorFakeComponent,
+];
 
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const SVG = '<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>';
@@ -283,6 +296,16 @@ describe('dsl-monaco', () => {
     reg.dispose();
   });
 
+  it('should define a bright caret for the dark theme', () => {
+    expect(GVE_DSL_THEME_DATA.dark.colors['editorCursor.foreground']).toBe(
+      '#ffd33d',
+    );
+    // the light theme keeps the default dark caret
+    expect(GVE_DSL_THEME_DATA.light.colors['editorCursor.foreground']).toBe(
+      undefined,
+    );
+  });
+
   it('should get SVG markdown on a white background', () => {
     const md = getSvgMarkdown('<g/>')!;
     expect(md).toMatch(/^<img src="data:image\/svg\+xml/);
@@ -335,7 +358,7 @@ describe('SimpleOperationsPaneComponent', () => {
     const result = await render(SimpleOperationsPaneComponent, {
       inputs: { text, context: CONTEXT, caretDebounce: 20, ...inputs },
       on: { caretLineChange: (n: number) => lines.push(n) },
-      componentImports: [MatIcon, MatTooltip, NgxMonacoEditorFakeComponent],
+      componentImports: PANE_IMPORTS,
       providers: [
         provideMockMonacoEditor({
           initializedEvent: { editor: editor as never, monaco },
@@ -377,7 +400,7 @@ describe('SimpleOperationsPaneComponent', () => {
     model.getLanguageId.mockReturnValue('plaintext');
     const fake = createFakeMonaco().monaco;
     await render(SimpleOperationsPaneComponent, {
-      componentImports: [MatIcon, MatTooltip, NgxMonacoEditorFakeComponent],
+      componentImports: PANE_IMPORTS,
       providers: [
         provideMockMonacoEditor({
           initializedEvent: { editor: editor as never, monaco: fake },
@@ -539,6 +562,104 @@ describe('SimpleOperationsPaneComponent', () => {
     editor.setPosition({ lineNumber: 3, column: 1 });
     await wait(40);
     expect(lines).toEqual([1, 3]);
+  });
+
+  describe('zoom', () => {
+    it('should zoom the font size, clamped, and reset it', async () => {
+      const { c, editor, settle } = await setup();
+      const reset = screen.getByRole('button', { name: 'reset zoom' });
+      expect(reset).toBeDisabled();
+      c.setZoom(1.5);
+      await settle();
+      expect(editor.updateOptions).toHaveBeenLastCalledWith({ fontSize: 21 });
+      expect(reset).not.toBeDisabled();
+      c.setZoom(10);
+      await settle();
+      expect(c.zoom()).toBe(3);
+      expect(editor.updateOptions).toHaveBeenLastCalledWith({ fontSize: 42 });
+      c.setZoom(0.1);
+      expect(c.zoom()).toBe(0.5);
+      fireEvent.click(reset);
+      await settle();
+      expect(c.zoom()).toBe(1);
+      expect(editor.updateOptions).toHaveBeenLastCalledWith({ fontSize: 14 });
+    });
+
+    it('should format the zoom as a percentage', async () => {
+      const { c } = await setup();
+      expect(c.formatZoom(1.2)).toBe('120%');
+    });
+  });
+
+  describe('operation position', () => {
+    it('should show the ordinal of the operation at the caret and the count', async () => {
+      await setup('delete a', { operationIndex: 1, operationCount: 5 });
+      expect(screen.getByText('2/5')).toBeTruthy();
+      expect(screen.getByText('operation 2 of 5')).toBeTruthy();
+    });
+
+    it('should show a dash when the caret is not on an operation', async () => {
+      await setup('# x', { operationIndex: -1, operationCount: 3 });
+      expect(screen.getByText('-/3')).toBeTruthy();
+      expect(
+        screen.getByText('no operation at the caret, 3 operations'),
+      ).toBeTruthy();
+    });
+  });
+
+  describe('supply logs', () => {
+    it('should be disabled without operations', async () => {
+      await setup('# x', { operationCount: 0 });
+      expect(
+        screen.getByRole('button', { name: 'supply logs' }),
+      ).toBeDisabled();
+    });
+
+    it('should insert logs as a single undoable edit at line ends', async () => {
+      const text = [
+        'add "the " before "red"',
+        '  @my-group',
+        '  - r_fore-color=brown',
+        'delete red',
+        '  - *log:="mine"',
+        'delete blue',
+      ].join('\n');
+      const { c, editor, settle } = await setup(text, { operationCount: 3 });
+      fireEvent.click(screen.getByRole('button', { name: 'supply logs' }));
+      await settle();
+      expect(editor.pushUndoStop).toHaveBeenCalledTimes(2);
+      expect(editor.executeEdits).toHaveBeenCalledTimes(1);
+      const edits = editor.executeEdits.mock.calls[0][1];
+      expect(edits.map((e) => e.range)).toEqual([
+        {
+          startLineNumber: 2,
+          startColumn: 12,
+          endLineNumber: 2,
+          endColumn: 12,
+        },
+        {
+          startLineNumber: 6,
+          startColumn: 12,
+          endLineNumber: 6,
+          endColumn: 12,
+        },
+      ]);
+      expect(editor.getValue()).toBe(
+        [
+          'add "the " before "red"',
+          '  @my-group',
+          `  - *log:="Add 'the' before 'red'."`,
+          '  - r_fore-color=brown',
+          'delete red',
+          '  - *log:="mine"',
+          'delete blue',
+          `  - *log:="Delete 'blue'."`,
+        ].join('\n'),
+      );
+      // nothing more to add
+      expect(c.supplyLogs()).toBe(0);
+      expect(editor.executeEdits).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('should go to a position', async () => {

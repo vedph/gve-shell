@@ -16,6 +16,7 @@ describe('SplitterComponent', () => {
         [defaultSize]="defaultSize"
         [minSize]="minSize"
         [storageKey]="storageKey"
+        [swapped]="swapped"
         ariaLabel="Resize test panes"
       >
         <div splitFirst>first</div>
@@ -28,6 +29,7 @@ describe('SplitterComponent', () => {
           defaultSize: 50,
           minSize: 10,
           storageKey: undefined,
+          swapped: false,
           ...inputs,
         },
       },
@@ -96,6 +98,61 @@ describe('SplitterComponent', () => {
     await user.keyboard('{ArrowDown}');
     await fixture.whenStable();
     expect(gutter).toHaveAttribute('aria-valuenow', '48');
+  });
+
+  describe('swapped', () => {
+    it('should place the panes in reverse order, keeping the DOM', async () => {
+      const { host, gutter } = await setup({
+        direction: 'columns',
+        defaultSize: 30,
+        swapped: true,
+      });
+      expect(host.classList).toContain('swapped');
+      // the second pane comes first, with the remaining size
+      expect(host.style.gridTemplateColumns).toMatch(
+        /^minmax\(0, 70fr\).*30fr\)$/,
+      );
+      expect(gutter).toHaveAttribute('aria-valuenow', '70');
+      expect(gutter).toHaveAttribute(
+        'aria-valuetext',
+        '70% for the second pane',
+      );
+      const panes = host.querySelectorAll('.pane');
+      expect(panes[0].textContent).toBe('first');
+      expect(panes[1].textContent).toBe('second');
+    });
+
+    it('should move the gutter on screen with the keyboard', async () => {
+      const user = userEvent.setup();
+      const { gutter, fixture } = await setup({
+        direction: 'columns',
+        defaultSize: 30,
+        minSize: 20,
+        swapped: true,
+      });
+      const splitter = fixture.debugElement.query(
+        (d) => d.componentInstance instanceof SplitterComponent,
+      ).componentInstance as SplitterComponent;
+      gutter.focus();
+      // left: the leading (second) pane shrinks, the first grows
+      await user.keyboard('{ArrowLeft}');
+      await fixture.whenStable();
+      expect(gutter).toHaveAttribute('aria-valuenow', '68');
+      expect(splitter.size()).toBe(32);
+      await user.keyboard('{Home}');
+      await fixture.whenStable();
+      expect(gutter).toHaveAttribute('aria-valuenow', '20');
+      expect(splitter.size()).toBe(80);
+      await user.keyboard('{End}');
+      await fixture.whenStable();
+      expect(gutter).toHaveAttribute('aria-valuenow', '80');
+      expect(splitter.size()).toBe(20);
+    });
+
+    it('should not be swapped by default', async () => {
+      const { host } = await setup({ direction: 'columns', swapped: false });
+      expect(host.classList).not.toContain('swapped');
+    });
   });
 
   it('should reset to the default size on double click', async () => {

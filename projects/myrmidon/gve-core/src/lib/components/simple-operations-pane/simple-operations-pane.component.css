@@ -104,7 +104,7 @@
   border-radius: 12px;
   background-color: var(--mat-sys-surface);
   color: var(--mat-sys-on-surface);
-  font-family: 'Roboto Mono', Consolas, monospace;
+  font-family: "Roboto Mono", Consolas, monospace;
   font-size: 12px;
   line-height: 18px;
   white-space: nowrap;
@@ -128,6 +128,51 @@ button.hint:hover {
   border-style: dashed;
   color: var(--mat-sys-on-surface-variant);
   font-style: italic;
+}
+
+.end {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  margin-left: auto;
+}
+
+.zoom {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.zoom mat-slider {
+  width: 100px;
+  min-width: 80px;
+}
+
+.muted {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.dense {
+  --mat-icon-button-state-layer-size: 28px;
+  --mat-icon-button-icon-size: 18px;
+  padding: 2px;
+  width: 28px;
+  height: 28px;
+}
+
+.dense mat-icon,
+.zoom > mat-icon {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+}
+
+.op-position {
+  min-width: 3.5em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--mat-sys-on-surface);
 }
 
 .sr-only {

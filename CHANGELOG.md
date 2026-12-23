@@ -1,5 +1,16 @@
 # History
 
+## 8.2.2
+
+- 2026-12-23: simple editor improvements:
+  - `SimpleOperationsPaneComponent`:
+    - 🆕 **zoom** in its status bar (a slider from 50% to 300%, with a reset button), like the text pane: it scales the font size of the editor. New constants `SIMPLE_OPERATIONS_FONT_SIZE`, `SIMPLE_OPERATIONS_MIN_ZOOM`, `SIMPLE_OPERATIONS_MAX_ZOOM`.
+    - 🆕 **position of the operation at the caret** among all the operations, right-aligned in the status bar (e.g. `2/5`; `-/5` outside operations). New inputs `operationIndex` and `operationCount`, set by `SimpleEditorComponent`.
+    - 🆕 **supply logs** button in the status bar (`supplyLogs()`): adds a `- *log:="..."` feature to each valid operation without a `*log`, built from its operation line (e.g. `add "the " before "red"` gets `Add 'the' before 'red'.`), after the operation line, or after its group line when it follows. Inserted as a single undoable edit, keeping the operation IDs. The pure functions are in the new `dsl/dsl-logs.ts` (`getDslLogText`, `hasDslLog`, `getDslLogInsertions`, `applyDslLineInsertions`, `supplyDslLogs`).
+    - 🐛 the caret was hardly visible in the dark theme: the dark theme (`GVE_DSL_THEME_DATA.dark`) now has a bright caret.
+  - 🆕 **swap panes**: a toolbar button of `SnapshotEditorComponent`, beside maximize and shown only in the simple editor, swaps its text and operations panes (operations at the left, text at the right); the choice is saved in the browser's local storage (`SIMPLE_PANES_SWAPPED_KEY`). New inputs: `swapped` in `SimpleEditorComponent` and in `SplitterComponent`, which places its panes in reverse order without recreating them.
+  - consumers: nothing to change (Angular Material's slider is now used by the operations pane).
+
 ## 8.2.1
 
 - 2026-12-22: 🐛 `SimpleOperationsPaneComponent`: the completion list kept showing its first suggestions after typing characters which start a new context within a word: e.g. after picking a feature name and typing `=`, it kept listing feature names (picking one dropped the `=`) instead of the feature values; and after `$id:` it kept the source IDs instead of the source types. The completion provider now marks its results as incomplete, so that the list is computed again at each keystroke.

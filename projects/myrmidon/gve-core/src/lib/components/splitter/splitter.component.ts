@@ -45,6 +45,11 @@ const STORAGE_PREFIX = 'gve-splitter:';
  *   (default 10).
  * - ▶️ `storageKey` (`string`): when set, the size is saved in the browser's
  *   local storage under this key, and restored from it.
+ * - ▶️ `swapped` (`boolean`): true to show the panes in reverse order: the
+ *   first pane at the right (or bottom), the second at the left (or top).
+ *   The panes are not recreated, and `size` is still that of the first
+ *   pane; the gutter value (`aria-valuenow`) is the size of the pane
+ *   shown before it.
  * - ▶️ `ariaLabel` (`string`): the accessible label of the gutter.
  */
 @Component({
@@ -59,7 +64,7 @@ const STORAGE_PREFIX = 'gve-splitter:';
       [attr.aria-label]="ariaLabel()"
       aria-valuemin="0"
       aria-valuemax="100"
-      [attr.aria-valuenow]="effectiveSize()"
+      [attr.aria-valuenow]="leadingSize()"
       [attr.aria-valuetext]="valueText()"
       [title]="ariaLabel() + ' (double-click to reset)'"
       (pointerdown)="onPointerDown($event)"
@@ -144,6 +149,17 @@ const STORAGE_PREFIX = 'gve-splitter:';
     :host(.dragging) {
       user-select: none;
     }
+    /* swapped: the panes keep their DOM order (so that they are not
+    recreated), and are just placed in reverse order in the grid */
+    :host(.swapped) .first {
+      order: 3;
+    }
+    :host(.swapped) .gutter {
+      order: 2;
+    }
+    :host(.swapped) .second {
+      order: 1;
+    }
     :host(.dragging) .pane {
       /* let the gutter get pointer events even over iframes or canvases */
       pointer-events: none;
@@ -153,6 +169,7 @@ const STORAGE_PREFIX = 'gve-splitter:';
     '[class.rows]': 'stacked()',
     '[class.columns]': '!stacked()',
     '[class.dragging]': 'dragging()',
+    '[class.swapped]': 'swapped()',
     '[style.grid-template-rows]': 'stacked() ? template() : null',
     '[style.grid-template-columns]': 'stacked() ? null : template()',
   },
@@ -198,6 +215,11 @@ export class SplitterComponent {
   public readonly ariaLabel = input<string>('Resize panes');
 
   /**
+   * True to show the panes in reverse order.
+   */
+  public readonly swapped = input<boolean>(false);
+
+  /**
    * True while the gutter is being dragged.
    */
   public readonly dragging = signal<boolean>(false);
@@ -224,18 +246,28 @@ export class SplitterComponent {
     this.clamp(this.size() ?? this.defaultSize()),
   );
 
+  /**
+   * The size of the pane shown first (at the left or top): the first pane,
+   * or the second one when swapped.
+   */
+  public readonly leadingSize = computed(() => {
+    const size = this.effectiveSize();
+    return this.swapped() ? Math.round((100 - size) * 10) / 10 : size;
+  });
+
   public readonly valueText = computed(
-    () => `${this.effectiveSize()}% for the first pane`,
+    () =>
+      `${this.leadingSize()}% for the ${this.swapped() ? 'second' : 'first'} pane`,
   );
 
   /**
    * The grid template for the panes and the gutter.
    */
   public readonly template = computed(() => {
-    const size = this.effectiveSize();
+    const size = this.leadingSize();
     return (
       `minmax(0, ${size}fr) var(--gve-splitter-gutter) ` +
-      `minmax(0, ${100 - size}fr)`
+      `minmax(0, ${Math.round((100 - size) * 10) / 10}fr)`
     );
   });
 
@@ -329,7 +361,8 @@ export class SplitterComponent {
     const offset = this.stacked()
       ? event.clientY - rect.top
       : event.clientX - rect.left;
-    return (offset / total) * 100;
+    const leading = (offset / total) * 100;
+    return this.swapped() ? 100 - leading : leading;
   }
 
   public onPointerDown(event: PointerEvent): void {
@@ -374,7 +407,9 @@ export class SplitterComponent {
   }
 
   public onKeydown(event: KeyboardEvent): void {
-    const size = this.effectiveSize();
+    // keys move the gutter on screen: they change the size of the pane
+    // shown before it
+    const size = this.leadingSize();
     const back = this.stacked() ? 'ArrowUp' : 'ArrowLeft';
     const forward = this.stacked() ? 'ArrowDown' : 'ArrowRight';
     let next: number | undefined;
@@ -405,6 +440,6 @@ export class SplitterComponent {
         return;
     }
     event.preventDefault();
-    this.setSize(next);
+    this.setSize(this.swapped() ? 100 - next : next);
   }
 }

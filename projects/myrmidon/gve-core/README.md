@@ -42,6 +42,7 @@
     - [Sources](#sources)
     - [Features and Groups](#features-and-groups)
     - [Example](#example)
+    - [Logs](#logs)
     - [Conversion](#conversion)
   - [Services](#services)
   - [Utilities](#utilities)
@@ -224,7 +225,7 @@ Legend: ▶️ input, 🔁 two-way model (`[(name)]`), 🔥 output.
 
 The top-level editor. Its layout has:
 
-- a **toolbar**, at the right of the editor tabs: maximize (or restore), close, and save. While operations run, a thin progress bar runs along the top edge.
+- a **toolbar**, at the right of the editor tabs: maximize (or restore); in the simple editor, swap its text and operations panes (the choice is saved in the browser's local storage, under `SIMPLE_PANES_SWAPPED_KEY`); close, and save. While operations run, a thin progress bar runs along the top edge.
 - two panes, separated by a [splitter](#splittercomponent) which resizes them (its size is saved in the browser's local storage):
   - the **editors**, each in its own tab. They are alternative ways of editing the same snapshot, so users can freely switch between them without losing data:
     - **simple** ([SimpleEditorComponent](#simpleeditorcomponent)): edits all the operations at once as text, beside the text of any of their versions.
@@ -343,6 +344,7 @@ The current step is picked by staged version, by tag, or from a [steps map](#ste
   - `featureDefs` (`FeatureDefinitions`), `multiValuedFeatureIds` (`string[]`), `sourceIds`, `sourceTypes` (`LabeledId[]`): as for the snapshot editor, used for completions and hovers.
   - `theme` (`SimpleOperationsTheme`, default `auto`): the theme of the operations pane.
   - `parseDebounce` (`number`, default 300): the time (ms) to wait after typing before converting the DSL text.
+  - `swapped` (`boolean`): true to show the operations pane before the text pane (at the left, or on top when stacked).
 - 🔥 output:
   - `baseTextSet` (`string`): the user set a new base text, which must replace the current one, removing all the operations.
   - `runRequest`: the user asked to run the operations. Any pending edit is emitted before (via `operationsChange`); while the DSL text has errors, the request is refused, telling users to fix them.
@@ -353,9 +355,11 @@ The simple editor of the [snapshot editor](#snapshoteditorcomponent), in its _si
 - the **text** pane ([SimpleTextPaneComponent](#simpletextpanecomponent)), showing any of the versions of the text.
 - the **operations** pane ([SimpleOperationsPaneComponent](#simpleoperationspanecomponent)), where all the operations are written in the [simple editor DSL](#simple-editor-dsl).
 
+With `swapped`, the operations pane comes first. The panes are just placed in reverse order by the splitter (see its `swapped` input), without being recreated: so the operations editor keeps its text, undo history, and line tags.
+
 The DSL text is generated from the operations of the store, and converted back into operations when the user stops typing (see [Conversion](#conversion)). The conversion provides the diagnostics shown in the operations pane, and the versions of the text shown in the text pane, computed in the browser by a `TextVersionSimulator`: so they always follow the DSL text, without running the operations in the backend.
 
-When the caret rests on the lines of an operation, the text pane shows the input version of that operation, highlighting the text it refers to (its target, and the destination of a move or swap). Users can still pick another version: highlights are shown only in the operation's input version.
+When the caret rests on the lines of an operation, the operations pane shows its position among all the operations (e.g. `2/5`), and the text pane shows the input version of that operation, highlighting the text it refers to (its target, and the destination of a move or swap). Users can still pick another version: highlights are shown only in the operation's input version.
 
 Completions of references suggest the words of the input text of the operation being written: when it cannot be converted yet (e.g. while typing it), this is its explicit input version (`(vN)`), if any, else the output of the operation before it.
 
@@ -380,6 +384,8 @@ Changes affecting the state of the snapshot editor (a new base text, a run) are 
   - `theme` (`SimpleOperationsTheme`: `auto`, `light`, `dark`; default `auto`): `auto` follows the CSS `color-scheme` of the page (as set by M3 themes for dark mode), or else the system preference. Monaco themes are global, so all the editors in a page share the same theme.
   - `caretDebounce` (`number`, default 250): the time (ms) the caret must rest on a line before notifying it.
   - `lineTags` (`DslLineTag[]`: `line` and `id`): the tags of lines, replacing all the current ones whenever set (see below).
+  - `operationIndex` (`number`, default -1): the index of the operation at the caret, or -1 when the caret is not on an operation.
+  - `operationCount` (`number`, default 0): the count of the operations.
 - 🔁 model:
   - `text` (`string`): the DSL text.
 - 🔥 output:
@@ -387,11 +393,17 @@ Changes affecting the state of the snapshot editor (a new base text, a run) are 
 
 A Monaco code editor for the [simple editor DSL](#simple-editor-dsl), with:
 
-- **syntax highlighting**, with a light and a dark theme (`GVE_DSL_THEMES`).
+- **syntax highlighting**, with a light and a dark theme (`GVE_DSL_THEMES`, defined by `GVE_DSL_THEME_DATA`). The dark theme has a bright caret, as the default one of Monaco's dark theme is hard to see.
 - **completions** (CTRL+Space, or automatic while typing): at the start of a line, verbs, version tags, and the characters starting sources, features, groups, and comments; in operations, the keywords which can follow, and the words of the operation's input text for references (quoted when needed); in features, feature names (showing labels, inserting IDs, with the operator of their preset set policy), operators, and values (with their SVG previews); in sources, source IDs and types; in groups, the groups already used. Picking a suggestion followed by others (e.g. a verb or a feature name) suggests again.
 - **hovers** describing verbs, keywords, tags, ranks, coordinates, features and their values (with SVG previews, on a white background so that they are visible in the dark theme too), and sources.
 - **diagnostics**, shown as markers.
-- a **status bar** with the caret position; the counts of errors and warnings (click to go to the next problem); and the tokens which can follow the caret: click one to insert it (placeholders like `N` just tell what to type).
+- a **status bar** with:
+  - the caret position;
+  - the counts of errors and warnings (click to go to the next problem);
+  - the tokens which can follow the caret: click one to insert it (placeholders like `N` just tell what to type);
+  - at its right end, the **zoom** of the text (a slider from 50% to 300%, `SIMPLE_OPERATIONS_MIN_ZOOM`-`SIMPLE_OPERATIONS_MAX_ZOOM`, with a reset button), which scales the font size (`SIMPLE_OPERATIONS_FONT_SIZE` at 100%), like the zoom of the text pane;
+  - **supply logs** (`supplyLogs()`): adds a log feature to each operation without it (see [Logs](#logs)). The lines are inserted as a single edit, which can be undone (Ctrl+Z); line tags stay on their lines. Disabled without operations;
+  - the **position of the operation at the caret** among all the operations, e.g. `2/5` for the second of 5 operations (`-/5` when the caret is not on an operation), from the `operationIndex` and `operationCount` inputs.
 
 Monaco is loaded by `@jean-merelis/ngx-monaco-editor`, from `/vs` unless the app provides its own loader (see [Requirements](#requirements)). The pane registers the DSL in Monaco once (`registerGveDsl`), and gives each editor its own context (`setDslModelContext`). `getEditor()` and `getMonaco()` give access to the editor once ready; `goTo(line, column)` moves the caret.
 
@@ -535,10 +547,13 @@ Names and values come from closed lists when defined, else they are typed. Picki
   - `minSize` (`number`, default 10): the minimum size of each pane, as a percentage.
   - `storageKey` (`string`): when set, the size is saved in the browser's local storage under this key (prefixed with `gve-splitter:`), and restored from it.
   - `ariaLabel` (`string`, default `Resize panes`): the accessible label of the gutter.
+  - `swapped` (`boolean`): true to show the panes in reverse order: the first pane at the right (or bottom), the second at the left (or top).
 - 🔁 model:
   - `size` (`number`): the size of the first pane, as a percentage; undefined for the default.
 
 A container with two panes, the projected elements with attributes `splitFirst` and `splitSecond`, separated by a gutter. It fills its container, so it must be given a definite size; each projected pane is stretched to fill its area, and can set its own overflow.
+
+When `swapped`, the panes are placed in reverse order with CSS (their DOM order is unchanged, so they are not recreated, keeping their state). `size` is still the size of the first pane, while the gutter value (`aria-valuenow`) is the size of the pane shown before it; dragging and keys move the gutter on screen as usual.
 
 The gutter can be dragged, or focused and moved with the keyboard: arrows move it by 2% (up/down for rows, left/right for columns), Page Up/Down by 10%, Home and End to its limits. Double-clicking it, or pressing Enter on it, restores the default size. It is an ARIA `separator` with its value.
 
@@ -733,6 +748,27 @@ delete "," at 3
   - *version^="alpha"
 ```
 
+### Logs
+
+Operations often carry a log, i.e. a global feature `*log` with a single value (`- *log:="..."`) describing them. The **supply logs** function of the operations pane adds a log to each valid operation without it (`getDslLogInsertions`, `supplyDslLogs` in `dsl-logs.ts`). Its text is built from the operation line (`getDslLogText`): the literal texts of references and values are trimmed and wrapped in single quotes, the first letter is uppercase, and a final dot is added; version tags and rank are omitted. E.g.:
+
+```txt
+add "the " before "red"
+  @my-group
+  - r_fore-color=brown
+```
+
+becomes:
+
+```txt
+add "the " before "red"
+  @my-group
+  - *log:="Add 'the' before 'red'."
+  - r_fore-color=brown
+```
+
+The log line is inserted as the first line after the operation line, except when that is a group line: then it comes after it. It is indented like the line following the operation, when this is a feature or group line of it. Operations with a `*log` feature (whatever its value), or with syntax errors, are skipped.
+
 ### Conversion
 
 The DSL is converted into operations (`dslToOperations`), and operations into DSL (`operationsToDsl`), via the text version simulator (`TextVersionSimulator`). This executes the operations on the text in the browser, like the backend does, including the node IDs: base nodes keep their IDs, and each inserted character gets the next ID after the maximum, in order (one node per UTF-16 code unit, like in the backend). So, each reference is resolved in the input text of its operation, and converted into node IDs (`at`/`run`, `to`/`toRun`), without calling the backend.
@@ -780,6 +816,7 @@ Operations failing in the simulation are reported as errors, as they would make 
   - `TextVersionSimulator`: simulate the execution of operations on a base text (`new TextVersionSimulator(nodes)` or `fromString(text)`): `execute(operation)` runs an operation, returning its `SimulationStep` (tags, referenced spans, `error`, or `skipped` for an add without text); then `getIds(tag)`, `getText(tag)`, `tags`, `lastTag`, `getNextTag(tag)`, `resolveCoords(tag, at, run, asIndex)`.
   - language services (pure functions, without Monaco), given a `DslLanguageContext`: `getDslSuggestions(line, column, lineNumber, context)` gets the completions (`DslSuggestion`: `label`, `insertText` with an optional `$0` caret marker, `kind`, `detail`, `documentation`, `svg`, `retrigger`) of a line at the caret, with the text they replace, and the `hints` about what can follow; `getDslHover(line, column, context)` describes the token at a column; `getDslTextWords(text)` gets the distinct words of a text; `getDslGroupIds(text)` gets the groups used in a DSL text.
   - Monaco integration: `registerGveDsl(monaco)` registers the language (`GVE_DSL_LANGUAGE_ID`, with `GVE_DSL_MONARCH` tokens and `GVE_DSL_CONFIGURATION`), its themes, and its completion and hover providers, which get the context of each model from `setDslModelContext(model, contextFn)`; `toMarkers(diagnostics)` converts diagnostics into markers.
+  - logs (see [Logs](#logs)): `getDslLogText(op)` gets the log text of a parsed operation; `hasDslLog(op)` tells whether it has a `*log` feature; `getDslLogInsertions(text, doc?)` gets the log lines to insert (`DslLineInsertion`: `afterLine`, `text`) into the operations without a log; `applyDslLineInsertions(text, insertions)` applies them; `supplyDslLogs(text)` does both, returning the new `text` and the `count` of logs added.
   - `tokenizeDslLine`, `unescapeDslString`, `formatDslString`, `escapeDslString`, `formatTextRef`, `formatDslCoords`, `formatDslFeature`, `formatDslSource`, `formatDslOperationHead`: the lower-level tokenizer and writer functions.
 
 ## Dependencies

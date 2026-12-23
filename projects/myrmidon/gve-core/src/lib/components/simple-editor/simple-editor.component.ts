@@ -109,6 +109,8 @@ export function getOperationsKey(
  *   (default `auto`).
  * - ▶️ `parseDebounce` (`number`): the debounce time (ms) of the conversion
  *   while typing (default `SIMPLE_EDITOR_PARSE_DEBOUNCE`).
+ * - ▶️ `swapped` (`boolean`): true to show the operations pane before the
+ *   text pane (at the left, or on top when stacked).
  * - 🔥 `baseTextSet` (`string`): emitted when the user sets a new base text,
  *   which must replace the current one, removing all the operations.
  * - 🔥 `runRequest`: emitted when the user asks to run the operations
@@ -131,6 +133,7 @@ export function getOperationsKey(
       [defaultSize]="50"
       storageKey="gve-simple-editor.panes"
       ariaLabel="Resize text and operations"
+      [swapped]="swapped()"
     >
       <gve-simple-text-pane
         splitFirst
@@ -150,6 +153,8 @@ export function getOperationsKey(
         [context]="context()"
         [diagnostics]="conversion()?.diagnostics ?? []"
         [theme]="theme()"
+        [operationIndex]="caretOperationIndex()"
+        [operationCount]="dslDocument().operations.length"
         (caretLineChange)="caretLine.set($event)"
       />
     </gve-splitter>
@@ -200,6 +205,11 @@ export class SimpleEditorComponent {
    * The debounce time (ms) of the conversion while typing.
    */
   public readonly parseDebounce = input<number>(SIMPLE_EDITOR_PARSE_DEBOUNCE);
+
+  /**
+   * True to show the operations pane before the text pane.
+   */
+  public readonly swapped = input<boolean>(false);
 
   /**
    * Emitted when the user sets a new base text.
@@ -304,9 +314,7 @@ export class SimpleEditorComponent {
   /**
    * The parsed DSL text, as last converted.
    */
-  public readonly dslDocument = computed(() =>
-    parseDsl(this._convertedText()),
-  );
+  public readonly dslDocument = computed(() => parseDsl(this._convertedText()));
 
   /**
    * The conversion of the DSL text into operations, undefined without a
@@ -344,13 +352,21 @@ export class SimpleEditorComponent {
    */
   public readonly caretLine = signal<number>(1);
 
+  /**
+   * The index of the operation at the caret line in the DSL document as
+   * last converted, or -1.
+   */
+  public readonly caretOperationIndex = computed(() =>
+    getDslOperationAtLine(this.dslDocument(), this.caretLine()),
+  );
+
   // the step of the operation at the caret line, if any
   private readonly _caretStep = computed(() => {
     const conversion = this.conversion();
     if (!conversion) {
       return undefined;
     }
-    const index = getDslOperationAtLine(this.dslDocument(), this.caretLine());
+    const index = this.caretOperationIndex();
     return index > -1 ? conversion.steps[index] : undefined;
   });
 
@@ -413,9 +429,7 @@ export class SimpleEditorComponent {
    * Get the original operations of the operations of a document: those of
    * the store whose IDs are tagged on their head lines.
    */
-  private getOriginals(
-    doc: DslDocument,
-  ): (CharChainOperation | undefined)[] {
+  private getOriginals(doc: DslDocument): (CharChainOperation | undefined)[] {
     // the tags of the generated text are exact while it is unchanged
     const tags =
       this._convertedText() === this.generated().text
@@ -471,7 +485,10 @@ export class SimpleEditorComponent {
    * store correspond to it; false if it has errors.
    */
   public flush(): boolean {
-    if (this._parseTimer !== undefined || this.text() !== this._convertedText()) {
+    if (
+      this._parseTimer !== undefined ||
+      this.text() !== this._convertedText()
+    ) {
       this.convert();
     }
     return !this.hasErrors();

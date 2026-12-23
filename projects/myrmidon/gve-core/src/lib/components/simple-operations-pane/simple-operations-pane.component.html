@@ -45,13 +45,59 @@
             {{ hint.label }}
           </button>
         } @else {
-          <span
-            class="hint placeholder"
-            [matTooltip]="plainDoc(hint)"
-            >{{ hint.label }}</span
-          >
+          <span class="hint placeholder" [matTooltip]="plainDoc(hint)">{{
+            hint.label
+          }}</span>
         }
       }
     </div>
   }
+  <div class="end">
+    <!-- zoom -->
+    <div class="zoom">
+      <mat-icon class="muted" aria-hidden="true">zoom_in</mat-icon>
+      <mat-slider
+        [min]="minZoom"
+        [max]="maxZoom"
+        step="0.1"
+        discrete
+        [displayWith]="formatZoom"
+      >
+        <input
+          matSliderThumb
+          aria-label="zoom"
+          [value]="zoom()"
+          (valueChange)="setZoom($event)"
+        />
+      </mat-slider>
+      <button
+        type="button"
+        mat-icon-button
+        class="dense"
+        matTooltip="Reset zoom"
+        aria-label="reset zoom"
+        [disabled]="zoom() === 1"
+        (click)="resetZoom()"
+      >
+        <mat-icon>restart_alt</mat-icon>
+      </button>
+    </div>
+    <!-- supply logs -->
+    <button
+      type="button"
+      mat-icon-button
+      class="dense"
+      matTooltip="Supply logs: add a log to each operation without it"
+      aria-label="supply logs"
+      [disabled]="!ready() || !operationCount()"
+      (click)="supplyLogs()"
+    >
+      <mat-icon>playlist_add</mat-icon>
+    </button>
+    <!-- operation position -->
+    <span class="op-position" matTooltip="Operation at the caret / operations">
+      <span aria-hidden="true">{{ operationPosition() }}</span>
+      <span class="sr-only">{{ operationPositionLabel() }}</span>
+    </span>
+  </div>
 </div>

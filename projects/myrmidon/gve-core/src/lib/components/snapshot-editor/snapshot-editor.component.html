@@ -17,6 +17,19 @@
     >
       <mat-icon>{{ maximized() ? "close_fullscreen" : "open_in_full" }}</mat-icon>
     </button>
+    <!-- swap the panes of the simple editor -->
+    @if (activeEditor() === "simple") {
+      <button
+        type="button"
+        mat-icon-button
+        matTooltip="Swap text and operations panes"
+        aria-label="Swap text and operations panes"
+        [attr.aria-pressed]="simplePanesSwapped()"
+        (click)="toggleSimplePanesSwapped()"
+      >
+        <mat-icon>swap_horiz</mat-icon>
+      </button>
+    }
     <!-- close -->
     <button
       type="button"
@@ -75,6 +88,7 @@
             [multiValuedFeatureIds]="multiValuedFeatureIds()"
             [sourceIds]="sourceIds()"
             [sourceTypes]="sourceTypes()"
+            [swapped]="simplePanesSwapped()"
             (baseTextSet)="onSimpleBaseTextSet($event)"
             (runRequest)="runToLast()"
             (operationsChange)="onSimpleOperationsChange($event)"

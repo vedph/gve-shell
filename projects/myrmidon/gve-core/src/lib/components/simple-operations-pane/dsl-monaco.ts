@@ -176,7 +176,12 @@ export const GVE_DSL_THEME_DATA: Readonly<
     base: 'vs-dark',
     inherit: true,
     rules: THEME_RULES.dark,
-    colors: {},
+    // the default caret of vs-dark (#aeafad) is hard to see: make it
+    // bright, with a dark character under a block caret
+    colors: {
+      'editorCursor.foreground': '#ffd33d',
+      'editorCursor.background': '#1e1e1e',
+    },
   },
 });
 

@@ -11,7 +11,10 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
+import { MatSlider, MatSliderThumb } from '@angular/material/slider';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltip } from '@angular/material/tooltip';
 
 import type { editor, IDisposable } from 'monaco-editor';
@@ -30,6 +33,7 @@ import {
   getDslSuggestions,
 } from '../../dsl/dsl-language';
 import { DslDiagnostic } from '../../dsl/dsl-model';
+import { getDslLogInsertions } from '../../dsl/dsl-logs';
 import {
   GVE_DSL_LANGUAGE_ID,
   GVE_DSL_MARKER_OWNER,
@@ -76,6 +80,21 @@ const STICKINESS_NEVER_GROWS = 1;
 export const SIMPLE_OPERATIONS_CARET_DEBOUNCE = 250;
 
 /**
+ * The font size (px) of the operations editor at zoom 1.
+ */
+export const SIMPLE_OPERATIONS_FONT_SIZE = 14;
+
+/**
+ * The minimum zoom of the operations editor.
+ */
+export const SIMPLE_OPERATIONS_MIN_ZOOM = 0.5;
+
+/**
+ * The maximum zoom of the operations editor.
+ */
+export const SIMPLE_OPERATIONS_MAX_ZOOM = 3;
+
+/**
  * The default path of the Monaco editor files (the `min/vs` folder of the
  * `monaco-editor` package), used when no Monaco loader is provided.
  */
@@ -88,7 +107,7 @@ const EDITOR_OPTIONS: editor.IStandaloneEditorConstructionOptions = {
   wordWrap: 'on',
   wrappingIndent: 'indent',
   scrollBeyondLastLine: false,
-  fontSize: 14,
+  fontSize: SIMPLE_OPERATIONS_FONT_SIZE,
   tabSize: 2,
   insertSpaces: true,
   renderWhitespace: 'boundary',
@@ -133,8 +152,10 @@ export function provideDefaultMonacoLoader() {
  * words of the input text for references, feature names and values,
  * sources, version tags, groups), hovers (with the SVG previews of feature
  * values), diagnostics as markers, and a status bar with the caret position,
- * the counts of errors and warnings, and the tokens which can follow the
- * caret: clicking one inserts it.
+ * the counts of errors and warnings, the tokens which can follow the
+ * caret (clicking one inserts it), the zoom, a button supplying a log
+ * feature to the operations without it, and the position of the operation
+ * at the caret among all the operations.
  *
  * Monaco is loaded by `@jean-merelis/ngx-monaco-editor`: provide its
  * `NGX_MONACO_LOADER_PROVIDER` to load it from your own path; else it is
@@ -150,12 +171,22 @@ export function provideDefaultMonacoLoader() {
  *   same theme.
  * - ▶️ `caretDebounce` (`number`): the debounce time (ms) of caret line
  *   changes (default `SIMPLE_OPERATIONS_CARET_DEBOUNCE`).
+ * - ▶️ `operationIndex` (`number`): the index (0-N) of the operation at the
+ *   caret, or -1 for none (default).
+ * - ▶️ `operationCount` (`number`): the count of the operations (default 0).
  * - 🔥 `caretLineChange` (`number`): emitted when the caret moves to another
  *   line, once it rests there for the debounce time (the latest wins).
  */
 @Component({
   selector: 'gve-simple-operations-pane',
-  imports: [MatIcon, MatTooltip, NgxMonacoEditorComponent],
+  imports: [
+    MatIcon,
+    MatIconButton,
+    MatSlider,
+    MatSliderThumb,
+    MatTooltip,
+    NgxMonacoEditorComponent,
+  ],
   providers: [provideDefaultMonacoLoader()],
   templateUrl: './simple-operations-pane.component.html',
   styleUrl: './simple-operations-pane.component.css',
@@ -163,6 +194,7 @@ export function provideDefaultMonacoLoader() {
 export class SimpleOperationsPaneComponent {
   private readonly _host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly _loader = inject(NGX_MONACO_LOADER_PROVIDER);
+  private readonly _snackbar = inject(MatSnackBar);
   private _editor?: editor.IStandaloneCodeEditor;
   private _monaco?: MonacoAPI;
   private readonly _disposables: IDisposable[] = [];
@@ -204,6 +236,53 @@ export class SimpleOperationsPaneComponent {
   public readonly caretDebounce = input<number>(
     SIMPLE_OPERATIONS_CARET_DEBOUNCE,
   );
+
+  /**
+   * The index (0-N) of the operation at the caret, or -1 for none.
+   */
+  public readonly operationIndex = input<number>(-1);
+
+  /**
+   * The count of the operations.
+   */
+  public readonly operationCount = input<number>(0);
+
+  /**
+   * The position of the operation at the caret, as shown in the status bar,
+   * e.g. `2/5`; `-` replaces the ordinal when the caret is not on an
+   * operation.
+   */
+  public readonly operationPosition = computed(() => {
+    const index = this.operationIndex();
+    const count = this.operationCount();
+    return `${index > -1 && index < count ? index + 1 : '-'}/${count}`;
+  });
+
+  /**
+   * The description of the operation position, for screen readers.
+   */
+  public readonly operationPositionLabel = computed(() => {
+    const index = this.operationIndex();
+    const count = this.operationCount();
+    return index > -1 && index < count
+      ? `operation ${index + 1} of ${count}`
+      : `no operation at the caret, ${count} operations`;
+  });
+
+  /**
+   * The minimum zoom.
+   */
+  public readonly minZoom = SIMPLE_OPERATIONS_MIN_ZOOM;
+
+  /**
+   * The maximum zoom.
+   */
+  public readonly maxZoom = SIMPLE_OPERATIONS_MAX_ZOOM;
+
+  /**
+   * The zoom of the editor text (1 = 100%).
+   */
+  public readonly zoom = signal<number>(1);
 
   /**
    * Emitted when the caret moves to another line, once it rests there.
@@ -308,6 +387,19 @@ export class SimpleOperationsPaneComponent {
         return;
       }
       untracked(() => this.setMarkers(diagnostics));
+    });
+
+    // apply the zoom to the font size
+    effect(() => {
+      const zoom = this.zoom();
+      if (!this.ready()) {
+        return;
+      }
+      untracked(() =>
+        this._editor?.updateOptions({
+          fontSize: this.getFontSize(zoom),
+        }),
+      );
     });
 
     // set the line tags
@@ -579,6 +671,85 @@ export class SimpleOperationsPaneComponent {
     if (hint.retrigger) {
       ed.trigger('gve-dsl-hint', 'editor.action.triggerSuggest', {});
     }
+  }
+
+  private getFontSize(zoom: number): number {
+    return Math.round(SIMPLE_OPERATIONS_FONT_SIZE * zoom * 10) / 10;
+  }
+
+  /**
+   * Format the zoom for the slider label.
+   */
+  public formatZoom(value: number): string {
+    return `${Math.round(value * 100)}%`;
+  }
+
+  /**
+   * Set the zoom, clamped to its limits.
+   * @param value The zoom (1 = 100%).
+   */
+  public setZoom(value: number): void {
+    if (!Number.isFinite(value)) {
+      return;
+    }
+    this.zoom.set(
+      Math.max(
+        SIMPLE_OPERATIONS_MIN_ZOOM,
+        Math.min(SIMPLE_OPERATIONS_MAX_ZOOM, Math.round(value * 10) / 10),
+      ),
+    );
+  }
+
+  /**
+   * Reset the zoom to 100%.
+   */
+  public resetZoom(): void {
+    this.zoom.set(1);
+  }
+
+  /**
+   * Supply a log feature (`- *log:="..."`) to each valid operation which
+   * has none, its text being built from its operation line (see
+   * `getDslLogInsertions`). The lines are inserted as a single edit, which
+   * can be undone; the tags of the other lines follow them.
+   * @returns The count of logs added.
+   */
+  public supplyLogs(): number {
+    const ed = this._editor;
+    const model = ed?.getModel();
+    if (!ed || !model) {
+      return 0;
+    }
+    const insertions = getDslLogInsertions(model.getValue());
+    if (!insertions.length) {
+      this._snackbar.open('All the operations have a log', 'OK', {
+        duration: 3000,
+      });
+      return 0;
+    }
+    // insert each line at the end of the line it follows, so that the tag
+    // of that line (which never grows) stays on it
+    ed.pushUndoStop();
+    ed.executeEdits(
+      'gve-dsl-logs',
+      insertions.map((ins) => {
+        const column = model.getLineMaxColumn(ins.afterLine);
+        return {
+          range: {
+            startLineNumber: ins.afterLine,
+            startColumn: column,
+            endLineNumber: ins.afterLine,
+            endColumn: column,
+          },
+          text: '\n' + ins.text,
+        };
+      }),
+    );
+    ed.pushUndoStop();
+    ed.focus();
+    const n = insertions.length;
+    this._snackbar.open(`Logs added: ${n}`, 'OK', { duration: 3000 });
+    return n;
   }
 
   /**

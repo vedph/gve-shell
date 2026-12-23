@@ -27,7 +27,7 @@
     "@angular/router": "^22.3.4",
     "@jean-merelis/ngx-monaco-editor": "^21.0.0",
     "@myrmidon/cadmus-text-segment": "^0.0.5",
-    "@myrmidon/gve-snapshot-rendition": "^2.1.0",
+    "@myrmidon/gve-snapshot-rendition": "^2.2.0",
     "@myrmidon/ngx-mat-tools": "^3.0.1",
     "@myrmidon/ngx-tools": "^3.0.2",
     "gsap": "^3.15.1",
@@ -52,6 +52,6 @@
     "vitest": "^5.1.2"
   },
   "optionalDependencies": {
-    "@rollup/rollup-win32-arm64-msvc": "^5.1.0"
+    "@rollup/rollup-win32-arm64-msvc": "^5.2.1"
   }
 }

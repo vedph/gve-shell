@@ -121,6 +121,20 @@ function countLines(text: CharNode[]): number {
 }
 
 /**
+ * The key of the browser's local storage where the snapshot editor saves
+ * whether the panes of its simple editor are swapped.
+ */
+export const SIMPLE_PANES_SWAPPED_KEY = 'gve-snapshot-editor.simple-swapped';
+
+function loadSimplePanesSwapped(): boolean {
+  try {
+    return localStorage.getItem(SIMPLE_PANES_SWAPPED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
  * 🔑 `gve-snapshot-editor`
  *
  * A component to edit a text snapshot. This is the top level component in the GVE core
@@ -134,7 +148,9 @@ function countLines(text: CharNode[]): number {
  * switch between them; the single rendition is shared too. The simple editor saves
  * its operations into the store whenever its text is valid: when it has errors,
  * leaving it or saving asks users whether to discard its changes or stay to fix
- * them. The toolbar can maximize the editor to fill the whole browser window.
+ * them. The toolbar can maximize the editor to fill the whole browser window,
+ * and, in the simple editor, swap its text and operations panes (a choice
+ * saved in the browser's local storage).
  *
  * - 🔁 `snapshot` (`Snapshot`): the snapshot to edit, set to the edited snapshot
  *   on save.
@@ -366,6 +382,15 @@ export class SnapshotEditorComponent {
    * True when the editor is maximized to fill the browser window.
    */
   public readonly maximized = signal<boolean>(false);
+
+  /**
+   * True when the panes of the simple editor are swapped: operations at the
+   * left (or top), text at the right (or bottom). This is saved in the
+   * browser's local storage (`SIMPLE_PANES_SWAPPED_KEY`).
+   */
+  public readonly simplePanesSwapped = signal<boolean>(
+    loadSimplePanesSwapped(),
+  );
 
   /**
    * View options: feature details, and auto-run operations on edit.
@@ -708,6 +733,24 @@ export class SnapshotEditorComponent {
       }
     }
     this.maximized.set(next);
+  }
+
+  /**
+   * Swap the text and operations panes of the simple editor, saving the
+   * choice.
+   */
+  public toggleSimplePanesSwapped(): void {
+    const next = !this.simplePanesSwapped();
+    this.simplePanesSwapped.set(next);
+    try {
+      if (next) {
+        localStorage.setItem(SIMPLE_PANES_SWAPPED_KEY, '1');
+      } else {
+        localStorage.removeItem(SIMPLE_PANES_SWAPPED_KEY);
+      }
+    } catch {
+      // storage unavailable: just do not persist
+    }
   }
 
   // #region base text

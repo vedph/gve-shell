@@ -1,6 +1,6 @@
 {
   "name": "@myrmidon/gve-core",
-  "version": "8.2.1",
+  "version": "8.2.2",
   "exports": {
     ".": "./src/public-api.ts"
   },
@@ -24,7 +24,7 @@
     "@myrmidon/cadmus-text-segment": "^0.0.5",
     "@myrmidon/ngx-mat-tools": "^3.0.1",
     "@myrmidon/ngx-tools": "^3.0.2",
-    "@myrmidon/gve-snapshot-rendition": "^2.1.0",
+    "@myrmidon/gve-snapshot-rendition": "^2.2.0",
     "gsap": "^3.15.0",
     "monaco-editor": "^0.47.0",
     "nanoid": "^6.0.2"
